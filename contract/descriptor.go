@@ -1,0 +1,200 @@
+package contract
+
+// Descriptor is the static document signed and shipped with a module. Flui
+// reads it without starting the process. LocatedIDs says that a volume or a
+// network can only be found again together with its location.
+type Descriptor struct {
+	Schema           string             `json:"schema"`
+	ID               string             `json:"id"`
+	Name             string             `json:"name"`
+	Version          string             `json:"version"`
+	Contract         string             `json:"contract"`
+	Description      string             `json:"description"`
+	Logo             Logo               `json:"logo"`
+	Links            Links              `json:"links"`
+	Connection       ConnectionForm     `json:"connection"`
+	Methods          []string           `json:"methods"`
+	LocatedIDs       bool               `json:"locatedIds,omitempty"`
+	Machines         MachineRules       `json:"machines"`
+	Servers          *ServerRules       `json:"servers,omitempty"`
+	Networks         *NetworkRules      `json:"networks,omitempty"`
+	Firewall         FirewallRules      `json:"firewall"`
+	Volumes          *VolumeRules       `json:"volumes,omitempty"`
+	Billing          *BillingRules      `json:"billing,omitempty"`
+	Locations        []KnownLocation    `json:"locations,omitempty"`
+	HighAvailability []HALayout         `json:"highAvailability,omitempty"`
+	DNS              *DNSRules          `json:"dns,omitempty"`
+	ObjectStorage    *ObjectStorageRule `json:"objectStorage,omitempty"`
+}
+
+type Logo struct {
+	Type string `json:"type"`
+	Data string `json:"data"`
+}
+
+type Links struct {
+	Website       string `json:"website"`
+	Documentation string `json:"documentation"`
+	Credentials   string `json:"credentials,omitempty"`
+	Pricing       string `json:"pricing,omitempty"`
+	Support       string `json:"support,omitempty"`
+	DNSDelegation string `json:"dnsDelegation,omitempty"`
+}
+
+type FieldFormat string
+
+const (
+	FormatText      FieldFormat = "text"
+	FormatMultiline FieldFormat = "multiline"
+	FormatJSON      FieldFormat = "json"
+	FormatPEM       FieldFormat = "pem"
+	FormatURL       FieldFormat = "url"
+)
+
+// ConnectionForm describes what a person fills in to connect an account.
+type ConnectionForm struct {
+	Kind    string            `json:"kind"`
+	Expires bool              `json:"expires"`
+	Fields  []ConnectionField `json:"fields"`
+}
+
+// ConnectionField is one of them. SavedAs names the field an existing
+// installation already keeps this value in.
+type ConnectionField struct {
+	Key           string      `json:"key"`
+	Label         string      `json:"label"`
+	ProviderLabel string      `json:"providerLabel"`
+	Hint          string      `json:"hint"`
+	Secret        bool        `json:"secret"`
+	Required      bool        `json:"required"`
+	Format        FieldFormat `json:"format"`
+	SavedAs       string      `json:"savedAs,omitempty"`
+}
+
+type MachineRules struct {
+	Catalogue         string         `json:"catalogue"`
+	Architectures     []Architecture `json:"architectures"`
+	LiveAvailability  bool           `json:"liveAvailability"`
+	WithoutCredential bool           `json:"withoutCredential"`
+}
+
+type Architecture string
+
+const (
+	X86 Architecture = "x86"
+	ARM Architecture = "arm"
+)
+
+type ServerRules struct {
+	Bootstrap           BootstrapRules `json:"bootstrap"`
+	InitialUser         string         `json:"initialUser"`
+	Images              []Image        `json:"images"`
+	PublicAddress       string         `json:"publicAddress"`
+	AddressSurvivesStop bool           `json:"addressSurvivesStop"`
+	// AddressChoices are what can be asked for in place of the ordinary one.
+	AddressChoices         []PublicAddress `json:"addressChoices"`
+	Stop                   bool            `json:"stop"`
+	AssignedNetworkAddress bool            `json:"assignedNetworkAddress"`
+}
+
+// BootstrapRules says how the first script reaches a server. MaxBytes is what
+// is left for Flui once the module has added its own part.
+type BootstrapRules struct {
+	Method   string `json:"method"`
+	MaxBytes int    `json:"maxBytes"`
+	Encoding string `json:"encoding"`
+}
+
+type Image struct {
+	OS      string `json:"os"`
+	Version string `json:"version"`
+}
+
+type NetworkRules struct {
+	Scope              string        `json:"scope"`
+	Zones              []NetworkZone `json:"zones"`
+	Required           bool          `json:"required"`
+	Subnets            bool          `json:"subnets"`
+	SubnetPerZone      bool          `json:"subnetPerZone"`
+	SharedAddressSpace bool          `json:"sharedAddressSpace"`
+	Range              PrefixRange   `json:"range"`
+	SubnetRange        PrefixRange   `json:"subnetRange"`
+	Attach             string        `json:"attach"`
+}
+
+type NetworkZone struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Locations []string `json:"locations"`
+}
+
+type PrefixRange struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
+}
+
+type FirewallRules struct {
+	Backend              string `json:"backend"`
+	AllowlistSSH         bool   `json:"allowlistSsh"`
+	BelongsTo            string `json:"belongsTo,omitempty"`
+	Attach               string `json:"attach,omitempty"`
+	OutboundRules        bool   `json:"outboundRules"`
+	CoversPrivateTraffic bool   `json:"coversPrivateTraffic"`
+}
+
+type VolumeRules struct {
+	Independent  bool `json:"independent"`
+	ZoneBound    bool `json:"zoneBound"`
+	OnlineExpand bool `json:"onlineExpand"`
+	MinGb        int  `json:"minGb"`
+	StepGb       int  `json:"stepGb"`
+}
+
+type BillingRules struct {
+	Currency             string `json:"currency"`
+	Cycle                string `json:"cycle"`
+	StoppedServersBilled bool   `json:"stoppedServersBilled"`
+	MonthlyCap           bool   `json:"monthlyCap"`
+	VATIncluded          bool   `json:"vatIncluded"`
+	MinimumHourly        string `json:"minimumHourly,omitempty"`
+}
+
+// KnownLocation is a location known without asking the provider. With a zone
+// and a region it says where a server there sits; with a name it can be shown
+// before an account is connected.
+type KnownLocation struct {
+	ID          string   `json:"id"`
+	Zone        string   `json:"zone,omitempty"`
+	Region      string   `json:"region,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	Country     string   `json:"country,omitempty"`
+	CountryCode string   `json:"countryCode,omitempty"`
+	Latitude    *float64 `json:"latitude,omitempty"`
+	Longitude   *float64 `json:"longitude,omitempty"`
+}
+
+type HALayout struct {
+	Region    string   `json:"region"`
+	Zones     []string `json:"zones"`
+	DataZones []string `json:"dataZones"`
+	Validated bool     `json:"validated"`
+	Measured  bool     `json:"measured"`
+}
+
+type DNSRules struct {
+	Labels    bool          `json:"labels"`
+	Challenge *DNSChallenge `json:"challenge,omitempty"`
+}
+
+// DNSChallenge names a certificate solver Flui already knows how to install.
+type DNSChallenge struct {
+	Solver     string `json:"solver"`
+	Group      string `json:"group"`
+	Credential string `json:"credential"`
+}
+
+type ObjectStorageRule struct {
+	Provisioning   string          `json:"provisioning"`
+	ForcePathStyle bool            `json:"forcePathStyle"`
+	Connection     *ConnectionForm `json:"connection,omitempty"`
+}
