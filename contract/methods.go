@@ -241,6 +241,8 @@ type AddressesResult struct {
 }
 
 // MoveAddressParams names the server that takes the address, whoever has it.
+// The provider may give the one that loses it an ordinary address in its place:
+// both have to be read again.
 type MoveAddressParams struct {
 	Ref    Ref `json:"ref"`
 	Server Ref `json:"server"`
