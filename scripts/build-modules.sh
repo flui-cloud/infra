@@ -15,9 +15,11 @@ for dir in cmd/flui-provider-*; do
   # Flui cannot use these yet.
   [ "$name" = flui-provider-aws ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-vultr ] && [ -z "${WITH_FAKE:-}" ] && continue
+  [ "$name" = flui-provider-google ] && [ -z "${WITH_FAKE:-}" ] && continue
+  # The tag keeps out of the Google Cloud module what it never uses: 5 MB instead of 8.
   for target in $targets; do
     os=${target%/*} arch=${target#*/} file=$out/$name-$os-$arch
-    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -buildid=" -o "$file" "./$dir"
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -tags grpcnotrace -trimpath -ldflags="-s -w -buildid=" -o "$file" "./$dir"
     gzip -9nf "$file"
   done
 done

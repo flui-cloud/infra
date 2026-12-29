@@ -41,7 +41,10 @@ var deleteServer = flow("do", map[string]action[contract.RefParams, none]{
 		if err != nil {
 			return steps.Next{}, err
 		}
-		if r.Name == "" {
+		_, server := module.Split(op.Params.Ref)
+		// A move cut short leaves it on another server, which goes on answering
+		// there.
+		if r.Name == "" || fixed.Instance != "" && fixed.Instance != server {
 			return steps.Finish(nil), nil
 		}
 		return waiting("Giving back the address", "The address was not given back in time."),

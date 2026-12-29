@@ -3,7 +3,6 @@ package aws
 import (
 	"cmp"
 	"context"
-	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
+	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
 )
 
@@ -68,7 +68,7 @@ func lines(rules []contract.Rule) (map[line]string, error) {
 
 // with is the line for one of the rule's peers.
 func (l line) with(field, peer string) (line, error) {
-	p, err := addresses(field, peer)
+	p, err := module.Addresses(field, peer)
 	if err != nil {
 		return l, err
 	}
@@ -85,11 +85,13 @@ func what(field string, r contract.Rule) (line, error) {
 	if r.Direction != "in" && r.Direction != "out" {
 		return one, protocol.Invalid(field, "A rule is for what comes in or for what goes out.")
 	}
+	from, to, err := module.Ports(field, r)
+	if err != nil {
+		return one, err
+	}
 	switch one.protocol {
 	case "tcp", "udp":
-		var err error
-		one.from, one.to, err = ports(field, r.Port)
-		return one, err
+		one.from, one.to = from, to
 	case "icmp":
 	case "any", "all":
 		one.protocol = "-1"
@@ -97,33 +99,6 @@ func what(field string, r contract.Rule) (line, error) {
 		return one, protocol.Invalid(field, "AWS has no rule for %q.", r.Protocol)
 	}
 	return one, nil
-}
-
-func ports(field, asked string) (from, to int, err error) {
-	if asked == "" || asked == "any" {
-		return 0, 65535, nil
-	}
-	first, last, ranged := strings.Cut(asked, "-")
-	if !ranged {
-		last = first
-	}
-	from, bad := strconv.Atoi(first)
-	to, worse := strconv.Atoi(last)
-	if bad != nil || worse != nil || from < 0 || to > 65535 || from > to {
-		return 0, 0, protocol.Invalid(field, "%q is not a port or a range of ports.", asked)
-	}
-	return from, to, nil
-}
-
-func addresses(field, peer string) (netip.Prefix, error) {
-	if p, err := netip.ParsePrefix(peer); err == nil {
-		return p.Masked(), nil
-	}
-	a, err := netip.ParseAddr(peer)
-	if err != nil {
-		return netip.Prefix{}, protocol.Invalid(field, "%q is not a range of addresses.", peer)
-	}
-	return netip.PrefixFrom(a, a.BitLen()), nil
 }
 
 func linesOf(g aws.Group) map[line]string {

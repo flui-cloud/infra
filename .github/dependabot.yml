@@ -16,6 +16,8 @@ updates:
         patterns: ["github.com/gophercloud/*"]
       vultr:
         patterns: ["github.com/vultr/*"]
+      google:
+        patterns: ["google.golang.org/*", "golang.org/x/oauth2", "cloud.google.com/*", "github.com/googleapis/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

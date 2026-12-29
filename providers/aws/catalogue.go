@@ -44,10 +44,10 @@ func (o offered) in(zone string) []aws.InstanceType {
 	return slices.DeleteFunc(slices.Clone(o.types), func(t aws.InstanceType) bool { return !slices.Contains(o.zones[t.Name], zone) })
 }
 
-var knownTypes remembered[offered]
+var knownTypes module.Remembered[offered]
 
 func (a account) machines(ctx context.Context, region string) (offered, error) {
-	return knownTypes.get(a.who()+region, typesFor, func() (offered, error) {
+	return knownTypes.Get(a.who()+region, typesFor, func() (offered, error) {
 		r := a.in(region)
 		out := offered{zones: map[string][]string{}}
 		types, err := r.InstanceTypes(ctx, aws.Where("instance-type", families...), aws.Where("current-generation", "true"), aws.Where("bare-metal", "false"))
@@ -220,12 +220,12 @@ func (a account) products(ctx context.Context, filters map[string]string, most i
 	}
 }
 
-var knownPrices remembered[map[string]*contract.Money]
+var knownPrices module.Remembered[map[string]*contract.Money]
 
 // prices are per hour, by machine. Without the permission to read them the
 // machines are still listed, with no price: connection.check says why.
 func (a account) prices(ctx context.Context, region string) (map[string]*contract.Money, error) {
-	out, err := knownPrices.get(a.who()+region, pricesFor, func() (map[string]*contract.Money, error) {
+	out, err := knownPrices.Get(a.who()+region, pricesFor, func() (map[string]*contract.Money, error) {
 		found, err := a.products(ctx, map[string]string{"regionCode": region, "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA",
 			"capacitystatus": "Used", "marketoption": "OnDemand"}, 100)
 		out := map[string]*contract.Money{}

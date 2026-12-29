@@ -109,6 +109,25 @@ func TestAWSAddresses(t *testing.T) {
 		c.must("servers.delete", contract.RefParams{Ref: a.Ref}, nil)
 		c.expect(t, 2)
 	})
+	try("an address on another server stays", func(t *testing.T, c *awsCase) {
+		first, second := plain, plain
+		first.PublicAddress = contract.FixedAddress
+		second.Name = "node-2"
+		var a, b, now contract.Server
+		c.must("servers.create", first, &a)
+		c.must("servers.create", second, &b)
+		var l contract.AddressesResult
+		c.told("addresses.list", contract.ListParams{}, &l)
+		f := quickAWS
+		f.HangAtWrite = 1
+		c.cloud.SetFaults(f)
+		c.until(t, c.p, NewRecord("addresses.move", home, "half", contract.MoveAddressParams{Ref: l.Addresses[0].Ref, Server: b.Ref}), 1)
+		c.p = c.start(t)
+		c.must("servers.delete", ref(b.Ref), nil)
+		if c.told("servers.get", ref(a.Ref), &now); now.Addresses.Public4 != a.Addresses.Public4 {
+			t.Fatalf("the address of a server that is still there was deleted: %+v", now.Addresses)
+		}
+	})
 	try("a fixed address stays in its region", func(t *testing.T, c *awsCase) {
 		here, there := plain, plain
 		here.PublicAddress = contract.FixedAddress

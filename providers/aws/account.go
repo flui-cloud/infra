@@ -82,42 +82,13 @@ func (a account) in(region string) aws.EC2Region {
 	return a.EC2(region)
 }
 
-// remembered keeps an answer that changes rarely. The process ends on its own
-// when nobody uses it, so this never gets old.
-type remembered[T any] struct {
-	mu    sync.Mutex
-	kept  map[string]T
-	until map[string]time.Time
-}
-
-func (r *remembered[T]) get(key string, life time.Duration, ask func() (T, error)) (T, error) {
-	r.mu.Lock()
-	value, known := r.kept[key]
-	fresh := time.Now().Before(r.until[key])
-	r.mu.Unlock()
-	if known && fresh {
-		return value, nil
-	}
-	value, err := ask()
-	if err != nil {
-		return value, err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.kept == nil {
-		r.kept, r.until = map[string]T{}, map[string]time.Time{}
-	}
-	r.kept[key], r.until[key] = value, time.Now().Add(life)
-	return value, nil
-}
-
 // opened is a region this account can use, with its zones.
 type opened struct {
 	name  string
 	zones []string
 }
 
-var openRegions remembered[[]opened]
+var openRegions module.Remembered[[]opened]
 
 // who tells two connections apart without keeping their secret.
 func (a account) who() string { return hash(a.Address+"\n"+a.Key.ID+"\n"+a.Key.Secret, 32) }
@@ -126,7 +97,7 @@ func (a account) who() string { return hash(a.Address+"\n"+a.Key.ID+"\n"+a.Key.S
 // of them to everybody in it: nothing of Flui can be there, so they are left
 // out instead of failing every list.
 func (a account) opened(ctx context.Context) ([]opened, error) {
-	return openRegions.get(a.who(), 10*time.Minute, func() ([]opened, error) {
+	return openRegions.Get(a.who(), 10*time.Minute, func() ([]opened, error) {
 		names, err := a.in(home).Regions(ctx)
 		if err != nil {
 			return nil, err

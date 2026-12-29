@@ -81,7 +81,7 @@ func TestVultrServers(t *testing.T) {
 		} {
 			c.refused(protocol.InvalidRequest, says, "servers.create", bare(change))
 		}
-		c.refused(protocol.InvalidRequest, "too long for Vultr", "networks.create",
+		c.refused(protocol.InvalidRequest, "are too long by", "networks.create",
 			contract.CreateNetworkParams{Name: strings.Repeat("n", 250), Range: "10.0.0.0/16", Location: "ams"})
 		c.refused(protocol.InvalidRequest, "private range", "networks.create", contract.CreateNetworkParams{Name: "x", Range: "8.8.0.0/16", Location: "ams"})
 	})

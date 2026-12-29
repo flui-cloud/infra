@@ -1,8 +1,6 @@
 package aws
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -222,14 +220,11 @@ func userData(p *contract.CreateServerParams) (string, error) {
 	if len(script) <= maxUserData {
 		return script, nil
 	}
-	var packed bytes.Buffer
-	z, _ := gzip.NewWriterLevel(&packed, gzip.BestCompression)
-	_, _ = z.Write([]byte(script))
-	_ = z.Close()
-	if packed.Len() > maxUserData {
-		return "", protocol.Invalid("bootstrap", "The first script is too long for AWS by %d bytes, even compressed.", packed.Len()-maxUserData)
+	packed := module.Packed(script)
+	if over := len(packed) - maxUserData; over > 0 {
+		return "", protocol.Invalid("bootstrap", "The first script is too long for AWS by %d bytes, even compressed.", over)
 	}
-	return packed.String(), nil
+	return string(packed), nil
 }
 
 func keyForServer(ctx context.Context, a account, op *creation) (steps.Next, error) {
