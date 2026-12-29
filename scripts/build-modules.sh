@@ -17,6 +17,7 @@ for dir in cmd/flui-provider-*; do
   [ "$name" = flui-provider-vultr ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-google ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-oracle ] && [ -z "${WITH_FAKE:-}" ] && continue
+  [ "$name" = flui-provider-azure ] && [ -z "${WITH_FAKE:-}" ] && continue
   # The tag keeps out of the Google Cloud module what it never uses: 5 MB instead of 8.
   for target in $targets; do
     os=${target%/*} arch=${target#*/} file=$out/$name-$os-$arch

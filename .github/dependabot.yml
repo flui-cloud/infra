@@ -20,6 +20,8 @@ updates:
         patterns: ["google.golang.org/*", "golang.org/x/oauth2", "cloud.google.com/*", "github.com/googleapis/*"]
       oracle:
         patterns: ["github.com/oracle/*"]
+      azure:
+        patterns: ["github.com/Azure/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
