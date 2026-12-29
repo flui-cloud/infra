@@ -16,7 +16,7 @@ func TestAWSServers(t *testing.T) {
 	try("a server in a network", func(t *testing.T, c *awsCase) {
 		n := network(c)
 		p := within(n)
-		p.Machine, p.Volumes = "m7i.large", awsServer.Volumes
+		p.Machine, p.Zone, p.Volumes = "m7i.large", "eu-south-1b", awsServer.Volumes
 		var s contract.Server
 		c.must("servers.create", p, &s)
 		if s.Zone != "eu-south-1b" || s.Addresses.Public4 == "" || s.Addresses.Public4Survives || s.Addresses.Private[0].Network != n.ID || s.InitialUser != "ubuntu" ||
@@ -40,7 +40,8 @@ func TestAWSServers(t *testing.T) {
 		n := network(c)
 		before := c.cloud.Writes()
 		for says, change := range map[string]func(p *contract.CreateServerParams){
-			"is not offered in eu-south-1.": func(p *contract.CreateServerParams) { p.Machine = "x9.huge" },
+			"is not offered in eu-south-1.": func(p *contract.CreateServerParams) { p.Machine, p.Zone = "x9.huge", "" },
+			"more than one zone":            func(p *contract.CreateServerParams) { p.Zone = "" },
 			"is not offered in eu-south-1c": func(p *contract.CreateServerParams) { p.Machine, p.Zone = "m7i.large", "eu-south-1c" },
 			"The network is in eu-south-1a": func(p *contract.CreateServerParams) { p.Zone = "eu-south-1c" },
 			"ubuntu 18.04 is not offered":   func(p *contract.CreateServerParams) { p.Image.Version = "18.04" },
@@ -48,7 +49,7 @@ func TestAWSServers(t *testing.T) {
 			"is in one network":             func(p *contract.CreateServerParams) { p.Networks = nil },
 			"one SSH key":                   func(p *contract.CreateServerParams) { p.SSHKeys = append(p.SSHKeys, p.SSHKeys...) },
 			"has to start with #!":          func(p *contract.CreateServerParams) { p.Bootstrap = &contract.Bootstrap{Script: "echo"} },
-			"in the same region":            func(p *contract.CreateServerParams) { p.Location = "us-east-1" },
+			"in the same region":            func(p *contract.CreateServerParams) { p.Location, p.Zone = "us-east-1", "" },
 			"even compressed":               func(p *contract.CreateServerParams) { p.Bootstrap = &contract.Bootstrap{Script: "#!" + noise(40000)} },
 		} {
 			p := within(n)
@@ -105,7 +106,7 @@ func TestAWSServers(t *testing.T) {
 		p := plain
 		o := c.finish(t, c.p, NewRecord("servers.create", home, "same", p))
 		c.clean(t, c.p, o.Resources)
-		p.Machine = "m7i.large"
+		p.Machine, p.Zone = "m7i.large", "eu-south-1b"
 		if o = c.finish(t, c.p, NewRecord("servers.create", home, "same", p)); o.State != contract.Done {
 			t.Fatalf("%v", o.Error)
 		}

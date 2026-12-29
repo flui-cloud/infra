@@ -87,7 +87,7 @@ func prepare(ctx context.Context, a account, op *creation) (steps.Next, error) {
 	if err != nil {
 		return steps.Next{}, err
 	}
-	if st.Subnet, st.Zone, err = pickSubnet(ctx, r, p.Networks[0], zones, p.Machine); err != nil {
+	if st.Subnet, st.Zone, err = pickSubnet(ctx, r, p.Networks[0], zones, zone != "", p.Machine); err != nil {
 		return steps.Next{}, err
 	}
 	if err := chooseImage(ctx, r, op); err != nil {
@@ -154,8 +154,10 @@ func namesFree(ctx context.Context, r aws.EC2Region, op *creation) error {
 	return nil
 }
 
-// pickSubnet takes the part of the network in a zone that has the machine.
-func pickSubnet(ctx context.Context, r aws.EC2Region, n contract.ServerNetwork, zones []string, machine string) (subnet, zone string, err error) {
+// pickSubnet takes the part of the network in a zone that has the machine. It
+// never chooses between zones by itself: AWS bills what servers of one cluster
+// send each other from one zone to another.
+func pickSubnet(ctx context.Context, r aws.EC2Region, n contract.ServerNetwork, zones []string, chosen bool, machine string) (subnet, zone string, err error) {
 	place, id := module.Split(n.Ref)
 	if place != "" && regionOf(place) != r.Name {
 		return "", "", protocol.Invalid("networks", "The network is in %s and the server in %s. They have to be in the same region.", place, r.Name)
@@ -171,6 +173,9 @@ func pickSubnet(ctx context.Context, r aws.EC2Region, n contract.ServerNetwork, 
 		return "", "", protocol.Invalid("networks", "The network has no subnet to put the server in.")
 	}
 	slices.SortFunc(all, func(x, y aws.Subnet) int { return strings.Compare(x.Zone+x.ID, y.Zone+y.ID) })
+	if !chosen && all[0].Zone != all[len(all)-1].Zone {
+		return "", "", protocol.Invalid("zone", "The network covers more than one zone. Say which one the server goes in: AWS bills the traffic between zones.")
+	}
 	for _, s := range all {
 		if slices.Contains(zones, s.Zone) {
 			return s.ID, s.Zone, nil

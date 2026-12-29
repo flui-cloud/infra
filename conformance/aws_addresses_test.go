@@ -112,7 +112,7 @@ func TestAWSAddresses(t *testing.T) {
 	try("a fixed address stays in its region", func(t *testing.T, c *awsCase) {
 		here, there := plain, plain
 		here.PublicAddress = contract.FixedAddress
-		there.Name, there.Location, there.Zone = "node-2", "us-east-1", ""
+		there.Name, there.Location, there.Zone = "node-2", "us-east-1", "us-east-1a"
 		there.Networks = []contract.ServerNetwork{{Ref: contract.Ref{ID: c.cloud.Default("us-east-1"), Location: "us-east-1"}}}
 		var a, b contract.Server
 		c.must("servers.create", here, &a)

@@ -35,7 +35,7 @@ func awsAccount(t *testing.T) (*fakeaws.Cloud, *protocol.Connection) {
 		Settings: map[string]string{"accessKeyId": fakeaws.KeyID, "address": server.URL}}
 }
 
-var awsServer = contract.CreateServerParams{Name: "node-1", Machine: "t3.medium", Location: "eu-south-1", Image: contract.Image{OS: "ubuntu", Version: "24.04"},
+var awsServer = contract.CreateServerParams{Name: "node-1", Machine: "t3.medium", Location: "eu-south-1", Zone: "eu-south-1a", Image: contract.Image{OS: "ubuntu", Version: "24.04"},
 	Networks: []contract.ServerNetwork{{Ref: contract.Ref{ID: fakeaws.New().Default("eu-south-1"), Location: "eu-south-1"}}},
 	SSHKeys:  []contract.ServerKey{{Name: "flui-abc", PublicKey: "ssh-ed25519 AAAAC3Nza flui"}}, PublicAddress: contract.FixedAddress,
 	Bootstrap: &contract.Bootstrap{Script: "#!/bin/bash\necho hello\n"},
