@@ -37,4 +37,9 @@ jobs:
         run: |
           curl -fsS -m 60 --retry 3 "https://api.vultr.com/v2/plans?per_page=500" -o "$RUNNER_TEMP/plans.json"
           PLANS="$RUNNER_TEMP/plans.json" go test -count=1 ./providers/vultr
+      # Proxmox has no library either: the module is tried on its latest calls.
+      - if: github.event_name == 'schedule'
+        run: |
+          curl -fsS -m 60 --retry 3 https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js -o "$RUNNER_TEMP/proxmox.js"
+          PROXMOX_API="$RUNNER_TEMP/proxmox.js" go test -count=1 -run TestProxmox ./conformance
       - run: WITH_FAKE=1 scripts/build-modules.sh "$RUNNER_TEMP/modules"
