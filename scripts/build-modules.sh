@@ -12,8 +12,9 @@ for dir in cmd/flui-provider-*; do
   [ "$name" = flui-provider-fake ] && [ -z "${WITH_FAKE:-}" ] && continue
   # It cannot make anything yet.
   [ "$name" = flui-provider-hetzner ] && [ -z "${WITH_FAKE:-}" ] && continue
-  # Flui cannot use it yet.
+  # Flui cannot use these yet.
   [ "$name" = flui-provider-aws ] && [ -z "${WITH_FAKE:-}" ] && continue
+  [ "$name" = flui-provider-vultr ] && [ -z "${WITH_FAKE:-}" ] && continue
   for target in $targets; do
     os=${target%/*} arch=${target#*/} file=$out/$name-$os-$arch
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -buildid=" -o "$file" "./$dir"

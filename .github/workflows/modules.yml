@@ -32,4 +32,9 @@ jobs:
         run: |
           curl -fsS -m 60 --retry 3 https://eu.api.ovh.com/v1/order.json -o "$RUNNER_TEMP/order.json"
           PRICE_LIST_SCHEMA="$RUNNER_TEMP/order.json" go test -count=1 ./providers/ovh
+      # The library of Vultr leaves out some of the prices.
+      - if: github.event_name == 'schedule'
+        run: |
+          curl -fsS -m 60 --retry 3 "https://api.vultr.com/v2/plans?per_page=500" -o "$RUNNER_TEMP/plans.json"
+          PLANS="$RUNNER_TEMP/plans.json" go test -count=1 ./providers/vultr
       - run: WITH_FAKE=1 scripts/build-modules.sh "$RUNNER_TEMP/modules"
