@@ -2,89 +2,73 @@ package aws
 
 import (
 	"context"
-	"net/url"
 	"time"
+
+	sdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/iam/types"
 )
 
-// IAMTags are written differently from the ones of EC2.
-type IAMTags []struct {
-	Key   string `xml:"Key"`
-	Value string `xml:"Value"`
+type User struct {
+	Name    string
+	Created time.Time
+	Tags    Tags
 }
 
-func (t IAMTags) Map() map[string]string {
-	out := make(map[string]string, len(t))
-	for _, one := range t {
-		out[one.Key] = one.Value
+func user(u types.User) User {
+	out := User{Name: sdk.ToString(u.UserName), Created: sdk.ToTime(u.CreateDate), Tags: Tags{}}
+	for _, t := range u.Tags {
+		out.Tags[sdk.ToString(t.Key)] = sdk.ToString(t.Value)
 	}
 	return out
 }
 
-type User struct {
-	Name    string    `xml:"UserName"`
-	Created time.Time `xml:"CreateDate"`
-	Tags    IAMTags   `xml:"Tags>member"`
-}
-
 // User reads one with its tags, which a list leaves out.
 func (c Client) User(ctx context.Context, name string) (User, error) {
-	var out struct {
-		User User `xml:"GetUserResult>User"`
+	out, err := Ask(ctx, c.IAM().GetUser, &iam.GetUserInput{UserName: &name})
+	if err != nil || out.User == nil {
+		return User{}, err
 	}
-	err := c.Query(ctx, IAM, "GetUser", url.Values{"UserName": {name}}, &out)
-	return out.User, err
+	return user(*out.User), nil
 }
 
 func (c Client) Users(ctx context.Context, path string) ([]User, error) {
 	out := []User{}
-	p := url.Values{"PathPrefix": {path}, "MaxItems": {"1000"}}
-	for {
-		var page struct {
-			Users  []User `xml:"ListUsersResult>Users>member"`
-			More   bool   `xml:"ListUsersResult>IsTruncated"`
-			Marker string `xml:"ListUsersResult>Marker"`
+	pages := iam.NewListUsersPaginator(c.IAM(), &iam.ListUsersInput{PathPrefix: &path, MaxItems: sdk.Int32(1000)})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, refusal(ctx, err)
 		}
-		if err := c.Query(ctx, IAM, "ListUsers", p, &page); err != nil {
-			return nil, err
+		for _, u := range page.Users {
+			out = append(out, user(u))
 		}
-		out = append(out, page.Users...)
-		if !page.More {
-			return out, nil
-		}
-		p.Set("Marker", page.Marker)
 	}
+	return out, nil
 }
 
-type AccessKey struct {
-	ID     string `xml:"AccessKeyId"`
-	Secret string `xml:"SecretAccessKey"`
-}
+type AccessKey struct{ ID, Secret string }
 
 func (c Client) AccessKeys(ctx context.Context, user string) ([]AccessKey, error) {
-	var out struct {
-		Keys []AccessKey `xml:"ListAccessKeysResult>AccessKeyMetadata>member"`
+	said, err := Ask(ctx, c.IAM().ListAccessKeys, &iam.ListAccessKeysInput{UserName: &user})
+	if err != nil {
+		return nil, err
 	}
-	err := c.Query(ctx, IAM, "ListAccessKeys", url.Values{"UserName": {user}}, &out)
-	return out.Keys, err
+	out := []AccessKey{}
+	for _, k := range said.AccessKeyMetadata {
+		out = append(out, AccessKey{ID: sdk.ToString(k.AccessKeyId)})
+	}
+	return out, nil
 }
 
 func (c Client) CreateAccessKey(ctx context.Context, user string) (AccessKey, error) {
-	var out struct {
-		Key AccessKey `xml:"CreateAccessKeyResult>AccessKey"`
+	said, err := Ask(ctx, c.IAM().CreateAccessKey, &iam.CreateAccessKeyInput{UserName: &user})
+	if err != nil || said.AccessKey == nil {
+		return AccessKey{}, err
 	}
-	err := c.Query(ctx, IAM, "CreateAccessKey", url.Values{"UserName": {user}}, &out)
-	return out.Key, err
+	return AccessKey{ID: sdk.ToString(said.AccessKey.AccessKeyId), Secret: sdk.ToString(said.AccessKey.SecretAccessKey)}, nil
 }
 
 func (c Client) DeleteAccessKey(ctx context.Context, user, id string) error {
-	return c.Query(ctx, IAM, "DeleteAccessKey", url.Values{"UserName": {user}, "AccessKeyId": {id}}, nil)
-}
-
-// Identity is the account behind the key.
-func (c Client) Identity(ctx context.Context) (account string, err error) {
-	var out struct {
-		Account string `xml:"GetCallerIdentityResult>Account"`
-	}
-	err = c.Query(ctx, STS, "GetCallerIdentity", nil, &out)
-	return out.Account, err
+	return Tell(ctx, c.IAM().DeleteAccessKey, &iam.DeleteAccessKeyInput{UserName: &user, AccessKeyId: &id})
 }

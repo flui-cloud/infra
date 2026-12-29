@@ -2,9 +2,11 @@ package aws
 
 import (
 	"context"
-	"net/url"
 	"slices"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -20,10 +22,10 @@ func apply(ctx context.Context, r aws.EC2Region, g aws.Group, wanted map[line]st
 	have := linesOf(g)
 	add, drop := without(wanted, have), without(have, wanted)
 	if len(add) > 0 {
-		return false, change(ctx, r, g.ID, "Authorize", add)
+		return false, change(ctx, r, g.ID, authorize, add)
 	}
 	if len(drop) > 0 {
-		return false, change(ctx, r, g.ID, "Revoke", drop)
+		return false, change(ctx, r, g.ID, revoke, unnamed(drop))
 	}
 	renamed := map[line]string{}
 	for l, note := range wanted {
@@ -31,16 +33,14 @@ func apply(ctx context.Context, r aws.EC2Region, g aws.Group, wanted map[line]st
 			renamed[l] = note
 		}
 	}
-	return len(renamed) == 0, change(ctx, r, g.ID, "Update", renamed)
+	return len(renamed) == 0, change(ctx, r, g.ID, rename, renamed)
 }
 
 func toFirewall(g aws.Group, region string, servers []aws.Instance) contract.Firewall {
 	out := contract.Firewall{Ref: contract.Ref{ID: g.ID, Location: region}, Name: g.Name, Rules: rules(g), Labels: labels(g.Tags), Servers: []string{}}
 	for _, i := range servers {
-		for _, one := range i.Groups {
-			if one.ID == g.ID {
-				out.Servers = append(out.Servers, i.ID)
-			}
+		if slices.Contains(i.Groups, g.ID) {
+			out.Servers = append(out.Servers, i.ID)
 		}
 	}
 	return out
@@ -122,11 +122,12 @@ var createFirewall = flow("make", map[string]action[contract.CreateFirewallParam
 				})
 			},
 			Create: func(ctx context.Context) (*contract.Resource, error) {
-				p := url.Values{"GroupName": {name}, "GroupDescription": {"Made by Flui"}, "VpcId": {v.ID}}
-				tag(p, "security-group", name, op.Labels(mainRole, op.Params.Labels), true)
-				var made aws.Group
-				err := r.Do(ctx, "CreateSecurityGroup", p, &made)
-				return &contract.Resource{Ref: contract.Ref{ID: made.ID, Location: r.Name}, Name: name}, err
+				made, err := aws.Ask(ctx, r.API.CreateSecurityGroup, &ec2.CreateSecurityGroupInput{GroupName: &name, Description: new("Made by Flui"), VpcId: &v.ID,
+					TagSpecifications: tagged(types.ResourceTypeSecurityGroup, name, op.Labels(mainRole, op.Params.Labels), true)})
+				if err != nil {
+					return nil, err
+				}
+				return fresh(made.GroupId, r, name)
 			}})
 		if wait != nil || err != nil {
 			return steps.OrWait(wait), err
@@ -221,11 +222,10 @@ func guardOne(ctx context.Context, r aws.EC2Region, ref contract.Ref, g aws.Grou
 // protect changes which firewalls a server has, when they are not the right
 // ones already.
 func protect(ctx context.Context, r aws.EC2Region, i aws.Instance, group, own string, on bool) error {
-	wanted, have := []string{}, []string{}
-	for _, one := range i.Groups {
-		have = append(have, one.ID)
-		if one.ID != group && one.ID != own {
-			wanted = append(wanted, one.ID)
+	wanted, have := []string{}, slices.Clone(i.Groups)
+	for _, one := range have {
+		if one != group && one != own {
+			wanted = append(wanted, one)
 		}
 	}
 	if on {
@@ -239,9 +239,7 @@ func protect(ctx context.Context, r aws.EC2Region, i aws.Instance, group, own st
 	if slices.Equal(wanted, have) {
 		return nil
 	}
-	p := url.Values{"InstanceId": {i.ID}}
-	aws.List(p, "GroupId", wanted...)
-	return r.Do(ctx, "ModifyInstanceAttribute", p, nil)
+	return aws.Tell(ctx, r.API.ModifyInstanceAttribute, &ec2.ModifyInstanceAttributeInput{InstanceId: &i.ID, Groups: wanted})
 }
 
 var deleteFirewall = flow("do", map[string]action[contract.RefParams, none]{
@@ -260,7 +258,7 @@ var deleteFirewall = flow("do", map[string]action[contract.RefParams, none]{
 		if len(full.Servers) > 0 {
 			return steps.Next{}, protocol.Errorf(protocol.Conflict, "The firewall %s still protects %s.", g.Name, count(len(full.Servers)))
 		}
-		err = busy(r.Do(ctx, "DeleteSecurityGroup", url.Values{"GroupId": {g.ID}}, nil))
+		err = busy(dropGroup(ctx, r, g.ID))
 		return waiting("Deleting the firewall", "The firewall was not deleted in time. Something may still use it."), err
 	},
 })

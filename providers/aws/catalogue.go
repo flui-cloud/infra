@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/pricing"
+	"github.com/aws/aws-sdk-go-v2/service/pricing/types"
+
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
@@ -195,24 +198,14 @@ func trim(number string) string {
 func (a account) products(ctx context.Context, filters map[string]string, most int) ([]product, error) {
 	atOnce <- struct{}{}
 	defer func() { <-atOnce }()
-	type filter struct{ Type, Field, Value string }
-	ask := struct {
-		ServiceCode   string
-		FormatVersion string
-		Filters       []filter
-		MaxResults    int
-		NextToken     string `json:",omitempty"`
-	}{ServiceCode: "AmazonEC2", FormatVersion: "aws_v1", MaxResults: most}
+	ask := &pricing.GetProductsInput{ServiceCode: new("AmazonEC2"), FormatVersion: new("aws_v1"), MaxResults: new(int32(most))}
 	for _, k := range sorted(filters) {
-		ask.Filters = append(ask.Filters, filter{"TERM_MATCH", k, filters[k]})
+		ask.Filters = append(ask.Filters, types.Filter{Type: types.FilterTypeTermMatch, Field: &k, Value: new(filters[k])})
 	}
-	out := []product{}
+	out, service := []product{}, a.Pricing()
 	for {
-		var page struct {
-			PriceList []string
-			NextToken string
-		}
-		if err := a.JSON(ctx, aws.Pricing, "AWSPriceListService.GetProducts", ask, &page); err != nil {
+		page, err := aws.Ask(ctx, service.GetProducts, ask)
+		if err != nil {
 			return nil, err
 		}
 		for _, text := range page.PriceList {
@@ -221,7 +214,7 @@ func (a account) products(ctx context.Context, filters map[string]string, most i
 				out = append(out, p)
 			}
 		}
-		if ask.NextToken = page.NextToken; page.NextToken == "" || most == 1 {
+		if ask.NextToken = page.NextToken; page.NextToken == nil || *page.NextToken == "" || most == 1 {
 			return out, nil
 		}
 	}

@@ -68,7 +68,7 @@ func open(ctx context.Context, c *protocol.Connection) (*openstack.Session, erro
 		return nil, protocol.Invalid("authUrl", "The sign-in address must start with https.")
 	}
 	return openstack.Open(ctx, openstack.Login{AuthURL: strings.TrimRight(address, "/"), Username: c.Settings["username"],
-		Password: c.Secrets["password"], UserDomain: setting(c, "userDomain", domain), ProjectDomain: setting(c, "projectDomain", domain)})
+		Password: c.Secrets["password"], UserDomain: setting(c, "userDomain", domain)})
 }
 
 func setting(c *protocol.Connection, key, otherwise string) string {

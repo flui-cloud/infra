@@ -7,13 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -79,7 +79,7 @@ func open(c *protocol.Connection) (account, error) {
 }
 
 func (a account) in(region string) aws.EC2Region {
-	return aws.EC2Region{Client: a.Client, Name: region}
+	return a.EC2(region)
 }
 
 // remembered keeps an answer that changes rarely. The process ends on its own
@@ -127,13 +127,9 @@ func (a account) who() string { return hash(a.Address+"\n"+a.Key.ID+"\n"+a.Key.S
 // out instead of failing every list.
 func (a account) opened(ctx context.Context) ([]opened, error) {
 	return openRegions.get(a.who(), 10*time.Minute, func() ([]opened, error) {
-		found, err := a.in(home).Regions(ctx)
+		names, err := a.in(home).Regions(ctx)
 		if err != nil {
 			return nil, err
-		}
-		names := []string{}
-		for _, r := range found {
-			names = append(names, r.Name)
 		}
 		slices.Sort(names)
 		var refused error
@@ -289,10 +285,9 @@ func mine[P, S any](op *steps.Op[P, S], role string) map[string]string {
 	return map[string]string{contract.LabelInstallation: op.Installation, contract.LabelKey: op.Key, contract.LabelRole: role}
 }
 
-// tag writes the labels of something being made. dated adds when: never for
+// tagged are the labels of something being made. dated adds when: never for
 // what is made with a token, because AWS wants every try to be identical.
-func tag(p url.Values, kind, name string, labels contract.Labels, dated bool) {
-	p.Set("TagSpecification.1.ResourceType", kind)
+func tagged(kind types.ResourceType, name string, labels contract.Labels, dated bool) []types.TagSpecification {
 	tags := map[string]string{nameTag: name}
 	for k, v := range labels {
 		tags[k] = v
@@ -300,16 +295,11 @@ func tag(p url.Values, kind, name string, labels contract.Labels, dated bool) {
 	if dated {
 		tags[madeTag] = time.Now().UTC().Format(time.RFC3339)
 	}
-	keys := []string{}
-	for k := range tags {
-		keys = append(keys, k)
+	out := types.TagSpecification{ResourceType: kind}
+	for _, k := range sorted(tags) {
+		out.Tags = append(out.Tags, types.Tag{Key: &k, Value: new(tags[k])})
 	}
-	slices.Sort(keys)
-	for i, k := range keys {
-		at := "TagSpecification.1.Tag." + strconv.Itoa(i+1)
-		p.Set(at+".Key", k)
-		p.Set(at+".Value", tags[k])
-	}
+	return []types.TagSpecification{out}
 }
 
 // labels are the tags without the ones Flui keeps for itself.

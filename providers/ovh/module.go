@@ -130,8 +130,8 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	}
 	for i, a := range limits {
 		if a.known {
-			out.Limits = append(out.Limits, contract.Limit{Name: "vcpu", Location: regions[i], Used: a.limits.UsedCores, Max: a.limits.MaxCores},
-				contract.Limit{Name: "servers", Location: regions[i], Used: a.limits.Servers, Max: a.limits.MaxServers})
+			out.Limits = append(out.Limits, contract.Limit{Name: "vcpu", Location: regions[i], Used: a.limits.TotalCoresUsed, Max: a.limits.MaxTotalCores},
+				contract.Limit{Name: "servers", Location: regions[i], Used: a.limits.TotalInstancesUsed, Max: a.limits.MaxTotalInstances})
 		}
 	}
 	return out, nil

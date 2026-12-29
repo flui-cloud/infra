@@ -3,7 +3,6 @@ package ovh
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
@@ -15,28 +14,13 @@ import (
 // inUse is the word for a volume that is joined to a server.
 const inUse = "in-use"
 
-// madeAt reads the volume service's times, which carry no zone and are UTC.
-func madeAt(v openstack.Volume) *time.Time {
-	for _, shape := range []string{time.RFC3339, "2006-01-02T15:04:05.999999"} {
-		if t, err := time.Parse(shape, v.CreatedAt); err == nil {
-			t = t.UTC()
-			return &t
-		}
-	}
-	return nil
-}
-
 func volumeResource(v openstack.Volume, region string) *contract.Resource {
-	r := &contract.Resource{Ref: contract.Ref{ID: v.ID, Location: region}, Type: contract.TypeVolume, Name: v.Name,
-		Role: v.Metadata[contract.LabelRole], Key: v.Metadata[contract.LabelKey]}
-	if at := madeAt(v); at != nil {
-		r.CreatedAt = *at
-	}
-	return r
+	return &contract.Resource{Ref: contract.Ref{ID: v.ID, Location: region}, Type: contract.TypeVolume, Name: v.Name,
+		Role: v.Metadata[contract.LabelRole], Key: v.Metadata[contract.LabelKey], CreatedAt: v.CreatedAt}
 }
 
 func toVolume(v openstack.Volume, region string) contract.Volume {
-	out := contract.Volume{Ref: contract.Ref{ID: v.ID, Location: region}, Name: v.Name, SizeGb: v.SizeGb, Labels: labels(v.Metadata), CreatedAt: madeAt(v)}
+	out := contract.Volume{Ref: contract.Ref{ID: v.ID, Location: region}, Name: v.Name, SizeGb: v.Size, Labels: labels(v.Metadata), CreatedAt: openstack.When(v.CreatedAt)}
 	if len(v.Attachments) > 0 {
 		out.Server, out.Device = v.Attachments[0].ServerID, v.Attachments[0].Device
 	}
@@ -94,7 +78,7 @@ var expandVolume = flow("grow", map[string]action[contract.ExpandVolumeParams, n
 		if region == "" {
 			return steps.Next{}, missing("volume")
 		}
-		if v.SizeGb < op.Params.SizeGb && v.Status != "extending" {
+		if v.Size < op.Params.SizeGb && v.Status != "extending" {
 			if err := s.ExtendVolume(ctx, region, v.ID, op.Params.SizeGb, v.Status == inUse); err != nil {
 				return steps.Next{}, err
 			}
@@ -112,7 +96,7 @@ var expandVolume = flow("grow", map[string]action[contract.ExpandVolumeParams, n
 		if v.Status == "error_extending" {
 			return steps.Next{}, protocol.Errorf(protocol.InvalidRequest, "OVHcloud could not grow the volume.").From("status", v.Status)
 		}
-		if v.SizeGb < op.Params.SizeGb || v.Status == "extending" {
+		if v.Size < op.Params.SizeGb || v.Status == "extending" {
 			return steps.Wait(pace, patient, "Growing the volume", tooSlow("The volume did not grow in time.")), nil
 		}
 		return steps.Finish(toVolume(v, region)), nil

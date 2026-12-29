@@ -273,7 +273,7 @@ func fromAccount(ctx context.Context, s *openstack.Session, list *prices, found 
 			m := found[f.Name]
 			if m == nil {
 				// OVHcloud gives each GB of the machine's own name as 1000 MiB, not 1024.
-				m = machine(f.Name, f.VCPUs, (f.RAM+500)/1000, f.DiskGb, p, known)
+				m = machine(f.Name, f.VCPUs, (f.RAM+500)/1000, f.Disk, p, known)
 				found[f.Name] = m
 			}
 			offer(m, r, p)

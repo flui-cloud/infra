@@ -189,7 +189,7 @@ func toNetwork(n openstack.NetworkInfo, region string, subnets []openstack.Subne
 	out := contract.Network{Ref: contract.Ref{ID: n.ID, Location: region}, Name: plain(n.Name), Subnets: []contract.Subnet{}, Servers: []string{}, Labels: fromTags(n.Tags)}
 	for _, one := range subnets {
 		if one.NetworkID == n.ID {
-			out.Subnets = append(out.Subnets, contract.Subnet{ID: one.ID, Range: one.CIDR, Location: region, Gateway: one.Gateway})
+			out.Subnets = append(out.Subnets, contract.Subnet{ID: one.ID, Range: one.CIDR, Location: region, Gateway: one.GatewayIP})
 		}
 	}
 	if len(out.Subnets) > 0 {
@@ -197,7 +197,7 @@ func toNetwork(n openstack.NetworkInfo, region string, subnets []openstack.Subne
 	}
 	for _, p := range ports {
 		// The network's own services have ports too, with no server behind them.
-		if p.NetworkID == n.ID && p.DeviceID != "" && strings.HasPrefix(p.Owner, "compute:") && !slices.Contains(out.Servers, p.DeviceID) {
+		if p.NetworkID == n.ID && p.DeviceID != "" && strings.HasPrefix(p.DeviceOwner, "compute:") && !slices.Contains(out.Servers, p.DeviceID) {
 			out.Servers = append(out.Servers, p.DeviceID)
 		}
 	}
@@ -362,7 +362,7 @@ func leave(ctx context.Context, s *openstack.Session, region, server, network st
 		return err
 	}
 	for _, i := range there {
-		if i.NetworkID != network {
+		if i.NetID != network {
 			continue
 		}
 		if err := module.Gone(s.DetachInterface(ctx, region, server, i.PortID)); err != nil {

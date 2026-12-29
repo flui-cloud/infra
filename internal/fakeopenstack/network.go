@@ -22,7 +22,6 @@ func (c *Cloud) network(base string) {
 			return 404, notFound
 		}
 		t.body["tags"] = in["tags"]
-		c.writes++
 		return 200, in
 	})
 	c.write("POST "+base+"/subnets", func(r *http.Request, in M) (int, any) {

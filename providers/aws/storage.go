@@ -3,9 +3,11 @@ package aws
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"regexp"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/iam/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -89,15 +91,13 @@ var issueKey = flow("user", map[string]action[contract.IssueKeyParams, issueStat
 				return userResource(u), err
 			},
 			Create: func(ctx context.Context) (*contract.Resource, error) {
-				p, i := url.Values{"UserName": {name}, "Path": {usersPath}}, 0
+				p := &iam.CreateUserInput{UserName: &name, Path: new(usersPath)}
 				l := op.Labels(mainRole, nil)
 				l[nameTag] = spoken(op.Params.Name)
 				for _, k := range sorted(l) {
-					i++
-					p.Set("Tags.member."+digits(i)+".Key", k)
-					p.Set("Tags.member."+digits(i)+".Value", l[k])
+					p.Tags = append(p.Tags, types.Tag{Key: &k, Value: new(l[k])})
 				}
-				return &contract.Resource{Ref: contract.Ref{ID: name}, Name: op.Params.Name}, a.Query(ctx, aws.IAM, "CreateUser", p, nil)
+				return &contract.Resource{Ref: contract.Ref{ID: name}, Name: op.Params.Name}, aws.Tell(ctx, a.IAM().CreateUser, p)
 			}})
 		if wait != nil || err != nil {
 			return steps.OrWait(wait), err
@@ -106,7 +106,7 @@ var issueKey = flow("user", map[string]action[contract.IssueKeyParams, issueStat
 	},
 	"policy": func(ctx context.Context, a account, op *issuing) (steps.Next, error) {
 		user := op.Resource(contract.TypeIdentity, mainRole)
-		err := a.Query(ctx, aws.IAM, "PutUserPolicy", url.Values{"UserName": {user.ID}, "PolicyName": {policyName}, "PolicyDocument": {policy(op.Params.Bucket)}}, nil)
+		err := aws.Tell(ctx, a.IAM().PutUserPolicy, &iam.PutUserPolicyInput{UserName: &user.ID, PolicyName: new(policyName), PolicyDocument: new(policy(op.Params.Bucket))})
 		op.State.Ready = time.Now().Add(trust).UnixMilli()
 		return early(op, steps.Go("key"), err, user)
 	},
@@ -146,11 +146,11 @@ func dropUser(ctx context.Context, a account, name string) (bool, error) {
 	if len(keys) > 0 {
 		return false, module.Gone(a.DeleteAccessKey(ctx, name, keys[0].ID))
 	}
-	err = a.Query(ctx, aws.IAM, "DeleteUserPolicy", url.Values{"UserName": {name}, "PolicyName": {policyName}}, nil)
+	err = aws.Tell(ctx, a.IAM().DeleteUserPolicy, &iam.DeleteUserPolicyInput{UserName: &name, PolicyName: new(policyName)})
 	if err = module.Gone(err); err != nil {
 		return false, err
 	}
-	return true, module.Gone(a.Query(ctx, aws.IAM, "DeleteUser", url.Values{"UserName": {name}}, nil))
+	return true, module.Gone(aws.Tell(ctx, a.IAM().DeleteUser, &iam.DeleteUserInput{UserName: &name}))
 }
 
 // revokeKey deletes the user made for the key, and the key with it.

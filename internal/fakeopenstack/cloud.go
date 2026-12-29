@@ -244,7 +244,8 @@ func (c *Cloud) write(pattern string, f func(r *http.Request, in M) (int, any)) 
 		c.mu.Lock()
 		status, body := f(r, in)
 		hang, fail := false, false
-		if status < 300 && status != 200 {
+		_, asks := in["os-getConsoleOutput"]
+		if _, screen := in["remote_console"]; status < 300 && !asks && !screen {
 			c.writes++
 			hang, fail = c.writes == c.faults.HangAtWrite, c.writes == c.faults.FailAtWrite
 		}

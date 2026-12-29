@@ -2,8 +2,6 @@ package ovh
 
 import (
 	"context"
-	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -121,38 +119,27 @@ func storageLocations(_ context.Context, c *protocol.Connection, _ module.None) 
 	return out, nil
 }
 
-type storageKey struct {
-	Access  string `json:"access"`
-	Secret  string `json:"secret"`
-	Project string `json:"tenant_id"`
-}
-
 // issueKey hands out the project's storage key and makes one only when there
 // is none. OVHcloud shows the secret again and lets nothing be written on a
 // key, so one a person made cannot be told from Flui's. That is also why there
 // is no way to revoke it from here, and why it is not among the resources.
 var issueKey = flow("do", map[string]action[contract.IssueKeyParams, none]{
 	"do": func(ctx context.Context, s *openstack.Session, _ *steps.Op[contract.IssueKeyParams, none]) (steps.Next, error) {
-		path := "/users/" + url.PathEscape(s.UserID()) + "/credentials/OS-EC2"
-		var there struct {
-			Credentials []storageKey `json:"credentials"`
-		}
-		if err := s.Identity(ctx, http.MethodGet, path, nil, &there); err != nil {
+		there, err := s.StorageKeys(ctx)
+		if err != nil {
 			return steps.Next{}, err
 		}
-		usable := slices.DeleteFunc(there.Credentials, func(k storageKey) bool {
-			return k.Project != s.ProjectID() || k.Access == "" || k.Secret == ""
+		usable := slices.DeleteFunc(there, func(k openstack.StorageKey) bool {
+			return k.TenantID != s.ProjectID() || k.Access == "" || k.Secret == ""
 		})
 		if len(usable) == 0 {
-			var made struct {
-				Credential storageKey `json:"credential"`
-			}
-			if err := s.Identity(ctx, http.MethodPost, path, map[string]string{"tenant_id": s.ProjectID()}, &made); err != nil {
+			made, err := s.CreateStorageKey(ctx)
+			if err != nil {
 				return steps.Next{}, err
 			}
-			usable = append(usable, made.Credential)
+			usable = append(usable, made)
 		}
-		slices.SortFunc(usable, func(a, b storageKey) int { return strings.Compare(a.Access, b.Access) })
+		slices.SortFunc(usable, func(a, b openstack.StorageKey) int { return strings.Compare(a.Access, b.Access) })
 		return steps.Finish(contract.IssuedKey{Ref: contract.Ref{ID: usable[0].Access}, AccessKey: usable[0].Access, SecretKey: usable[0].Secret}), nil
 	},
 })

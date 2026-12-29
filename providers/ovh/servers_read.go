@@ -13,7 +13,7 @@ import (
 )
 
 func public4(o openstack.Server) string {
-	for _, list := range o.Addresses {
+	for _, list := range o.Networks {
 		for _, a := range list {
 			if ip, err := netip.ParseAddr(a.Address); err == nil && ip.Is4() && !ip.IsPrivate() {
 				return a.Address
@@ -50,15 +50,15 @@ func status(o openstack.Server) contract.ServerStatus {
 // toServer describes a server. flavors and networks turn the ids and names
 // OpenStack gives into the ones Flui uses.
 func toServer(o openstack.Server, region string, flavors, networks map[string]string) contract.Server {
-	machine := o.Flavor.Name
+	machine := o.Machine.Name
 	if machine == "" {
-		machine = flavors[o.Flavor.ID]
+		machine = flavors[o.Machine.ID]
 	}
-	out := contract.Server{Ref: contract.Ref{ID: o.ID, Location: region}, Name: o.Name, Machine: machine, Zone: zoneOf(o.Zone),
+	out := contract.Server{Ref: contract.Ref{ID: o.ID, Location: region}, Name: o.Name, Machine: machine, Zone: zoneOf(o.AvailabilityZone),
 		Architecture: contract.X86, Status: status(o), ProviderStatus: o.Status, StatusReason: o.Fault.Message, Rescue: o.Status == "RESCUE",
 		Addresses: contract.Addresses{Public4: public4(o), Public4Survives: true, Private: []contract.PrivateAddress{}},
-		Labels:    labels(o.Metadata), InitialUser: "ubuntu", CreatedAt: o.Created, Volumes: []contract.AttachedVolume{}}
-	for name, list := range o.Addresses {
+		Labels:    labels(o.Metadata), InitialUser: "ubuntu", CreatedAt: openstack.When(o.Created), Volumes: []contract.AttachedVolume{}}
+	for name, list := range o.Networks {
 		for _, a := range list {
 			ip, err := netip.ParseAddr(a.Address)
 			switch {
@@ -71,7 +71,7 @@ func toServer(o openstack.Server, region string, flavors, networks map[string]st
 		}
 	}
 	slices.SortFunc(out.Addresses.Private, func(a, b contract.PrivateAddress) int { return strings.Compare(a.IP, b.IP) })
-	for _, v := range o.Volumes {
+	for _, v := range o.AttachedVolumes {
 		out.Volumes = append(out.Volumes, contract.AttachedVolume{Ref: contract.Ref{ID: v.ID, Location: region}})
 	}
 	return out
@@ -80,8 +80,8 @@ func toServer(o openstack.Server, region string, flavors, networks map[string]st
 // names reads what toServer needs to know about a region.
 func names(ctx context.Context, s *openstack.Session, region string, servers []openstack.Server) (flavors, networks map[string]string, err error) {
 	flavors, networks = map[string]string{}, map[string]string{}
-	unnamed := slices.ContainsFunc(servers, func(o openstack.Server) bool { return o.Flavor.Name == "" })
-	joined := slices.ContainsFunc(servers, func(o openstack.Server) bool { return len(o.Addresses) > 1 })
+	unnamed := slices.ContainsFunc(servers, func(o openstack.Server) bool { return o.Machine.Name == "" })
+	joined := slices.ContainsFunc(servers, func(o openstack.Server) bool { return len(o.Networks) > 1 })
 	if unnamed {
 		all, err := s.Flavors(ctx, region)
 		if err != nil {

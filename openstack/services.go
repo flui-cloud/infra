@@ -2,74 +2,64 @@ package openstack
 
 import (
 	"context"
-	"encoding/base64"
-	"net/http"
+	"encoding/json"
+	"io"
 	"net/url"
 	"time"
+
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/blockstorage/v3/volumes"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/attachinterfaces"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/flavors"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/keypairs"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/limits"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/remoteconsoles"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/servers"
+	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/volumeattach"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/ec2credentials"
+	"github.com/gophercloud/gophercloud/v2/openstack/image/v2/images"
+	"github.com/gophercloud/gophercloud/v2/pagination"
 )
 
-// Server is a machine as the compute service describes it.
+type (
+	Flavor     = flavors.Flavor
+	Image      = images.Image
+	KeyPair    = keypairs.KeyPair
+	Interface  = attachinterfaces.Interface
+	Attachment = volumeattach.VolumeAttachment
+	Limits     = limits.Absolute
+	Volume     = volumes.Volume
+	StorageKey = ec2credentials.Credential
+)
+
+// Server is a machine as the compute service describes it. The library leaves
+// the machine type and the addresses without a type, so they get one here.
 type Server struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Status    string            `json:"status"`
-	Created   *time.Time        `json:"created"`
-	Updated   string            `json:"updated"`
-	Metadata  map[string]string `json:"metadata"`
-	Zone      string            `json:"OS-EXT-AZ:availability_zone"`
-	KeyName   string            `json:"key_name"`
-	TaskState string            `json:"OS-EXT-STS:task_state"`
-	Flavor    struct {
+	servers.Server
+	Machine struct {
 		ID   string `json:"id"`
 		Name string `json:"original_name"`
-	} `json:"flavor"`
-	Fault struct {
-		Message string `json:"message"`
-	} `json:"fault"`
-	Addresses map[string][]struct {
+	}
+	Networks map[string][]struct {
 		Address string `json:"addr"`
 		Version int    `json:"version"`
-	} `json:"addresses"`
-	Volumes []struct {
-		ID string `json:"id"`
-	} `json:"os-extended-volumes:volumes_attached"`
+	}
 }
 
-type Flavor struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	VCPUs  int    `json:"vcpus"`
-	RAM    int    `json:"ram"`
-	DiskGb int    `json:"disk"`
+func typed(o servers.Server) (Server, error) {
+	out := Server{Server: o}
+	if err := again(o.Flavor, &out.Machine); err != nil {
+		return out, err
+	}
+	return out, again(o.Addresses, &out.Networks)
 }
 
-type Image struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	Visibility string    `json:"visibility"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-type KeyPair struct {
-	Name        string `json:"name"`
-	PublicKey   string `json:"public_key"`
-	Fingerprint string `json:"fingerprint"`
-}
-
-type Interface struct {
-	PortID    string `json:"port_id"`
-	NetworkID string `json:"net_id"`
-	FixedIPs  []struct {
-		Address string `json:"ip_address"`
-	} `json:"fixed_ips"`
-}
-
-type Attachment struct {
-	ID       string `json:"id"`
-	VolumeID string `json:"volumeId"`
-	ServerID string `json:"serverId"`
-	Device   string `json:"device"`
+func again(from, to any) error {
+	raw, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, to)
 }
 
 type NewServer struct {
@@ -83,255 +73,269 @@ type NewServer struct {
 	Zone     string
 }
 
-type Limits struct {
-	MaxCores   int `json:"maxTotalCores"`
-	UsedCores  int `json:"totalCoresUsed"`
-	MaxServers int `json:"maxTotalInstances"`
-	Servers    int `json:"totalInstancesUsed"`
+// ask makes a call to a service in a region.
+func ask[T any](ctx context.Context, s *Session, kind, region string, call func(c *gophercloud.ServiceClient) (T, error)) (T, error) {
+	c, err := s.in(kind, region)
+	if err != nil {
+		var none T
+		return none, err
+	}
+	out, err := call(c)
+	return out, refused(ctx, err)
 }
 
-func (s *Session) compute(ctx context.Context, region, method, path string, body, out any) error {
-	return s.Do(ctx, Call{Service: Compute, Region: region, Method: method, Path: path, Body: body, Out: out})
+// tell is ask for a call with nothing to read in its answer.
+func tell(ctx context.Context, s *Session, kind, region string, call func(c *gophercloud.ServiceClient) error) error {
+	_, err := ask(ctx, s, kind, region, func(c *gophercloud.ServiceClient) (struct{}, error) { return struct{}{}, call(c) })
+	return err
 }
+
+// list reads every page of a list in a region.
+func list[T any](ctx context.Context, s *Session, kind, region string, extract func(pagination.Page) ([]T, error),
+	page func(c *gophercloud.ServiceClient, marker string) pagination.Pager) ([]T, error) {
+	c, err := s.in(kind, region)
+	if err != nil {
+		return nil, err
+	}
+	return every(ctx, func(marker string) pagination.Pager { return page(c, marker) }, extract)
+}
+
+// part keeps an id inside its place in an address: the library joins what it
+// is given.
+func part(id string) string { return url.PathEscape(id) }
 
 func (s *Session) Servers(ctx context.Context, region string) ([]Server, error) {
-	return pages[Server](ctx, s, Compute, region, "/servers/detail", "servers")
+	return list(ctx, s, Compute, region, func(p pagination.Page) ([]Server, error) {
+		found, err := servers.ExtractServers(p)
+		out := make([]Server, 0, len(found))
+		for _, o := range found {
+			one, err := typed(o)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, one)
+		}
+		return out, err
+	}, func(c *gophercloud.ServiceClient, marker string) pagination.Pager {
+		return servers.List(c, servers.ListOpts{Marker: marker})
+	})
 }
 
 func (s *Session) Server(ctx context.Context, region, id string) (Server, error) {
-	var out struct{ Server Server }
-	err := s.compute(ctx, region, http.MethodGet, serverPath(id), nil, &out)
-	return out.Server, err
+	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (Server, error) {
+		o, err := servers.Get(ctx, c, part(id)).Extract()
+		if err != nil {
+			return Server{}, err
+		}
+		return typed(*o)
+	})
 }
 
 func (s *Session) CreateServer(ctx context.Context, region string, n NewServer) (string, error) {
-	networks := make([]map[string]string, 0, len(n.Networks))
+	networks := make([]servers.Network, 0, len(n.Networks))
 	for _, id := range n.Networks {
-		networks = append(networks, map[string]string{"uuid": id})
+		networks = append(networks, servers.Network{UUID: id})
 	}
-	server := map[string]any{"name": n.Name, "flavorRef": n.Flavor, "imageRef": n.Image, "networks": networks, "metadata": n.Metadata}
-	if n.KeyName != "" {
-		server["key_name"] = n.KeyName
-	}
+	opts := servers.CreateOpts{Name: n.Name, FlavorRef: n.Flavor, ImageRef: n.Image, Networks: networks, Metadata: n.Metadata, AvailabilityZone: n.Zone}
 	if n.UserData != "" {
-		server["user_data"] = base64.StdEncoding.EncodeToString([]byte(n.UserData))
+		opts.UserData = []byte(n.UserData)
 	}
-	if n.Zone != "" {
-		server["availability_zone"] = n.Zone
-	}
-	var out struct{ Server Server }
-	err := s.compute(ctx, region, http.MethodPost, "/servers", map[string]any{"server": server}, &out)
-	return out.Server.ID, err
+	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (string, error) {
+		o, err := servers.Create(ctx, c, keypairs.CreateOptsExt{CreateOptsBuilder: opts, KeyName: n.KeyName}, nil).Extract()
+		if err != nil {
+			return "", err
+		}
+		return o.ID, nil
+	})
 }
 
 func (s *Session) DeleteServer(ctx context.Context, region, id string) error {
-	return s.compute(ctx, region, http.MethodDelete, serverPath(id), nil, nil)
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error { return servers.Delete(ctx, c, part(id)).ExtractErr() })
 }
 
-// Act runs one of the compute service's actions on a server.
-func (s *Session) Act(ctx context.Context, region, id string, action map[string]any, out any) error {
-	return s.compute(ctx, region, http.MethodPost, serverPath(id)+"/action", action, out)
+func (s *Session) Start(ctx context.Context, region, id string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error { return servers.Start(ctx, c, part(id)).ExtractErr() })
 }
 
-func (s *Session) Flavors(ctx context.Context, region string) ([]Flavor, error) {
-	return pages[Flavor](ctx, s, Compute, region, "/flavors/detail", "flavors")
+func (s *Session) Stop(ctx context.Context, region, id string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error { return servers.Stop(ctx, c, part(id)).ExtractErr() })
 }
 
-func (s *Session) Limits(ctx context.Context, region string) (Limits, error) {
-	var out struct {
-		Limits struct{ Absolute Limits }
-	}
-	err := s.compute(ctx, region, http.MethodGet, "/limits", nil, &out)
-	return out.Limits.Absolute, err
+func (s *Session) Reboot(ctx context.Context, region, id string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return servers.Reboot(ctx, c, part(id), servers.RebootOpts{Type: servers.SoftReboot}).ExtractErr()
+	})
 }
 
-func (s *Session) KeyPairs(ctx context.Context, region string) ([]KeyPair, error) {
-	found, err := pages[struct{ Keypair KeyPair }](ctx, s, Compute, region, "/os-keypairs", "keypairs")
-	out := make([]KeyPair, 0, len(found))
-	for _, k := range found {
-		out = append(out, k.Keypair)
-	}
-	return out, err
+// Rescue starts a server from another image. A cloud that gives no password
+// for it answers with nothing at all, which the library reports as a bare
+// io.EOF. A wrapped one is a cut connection.
+func (s *Session) Rescue(ctx context.Context, region, id, image string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		if err := servers.Rescue(ctx, c, part(id), servers.RescueOpts{RescueImageRef: image}).Err; err != io.EOF {
+			return err
+		}
+		return nil
+	})
 }
 
-func (s *Session) CreateKeyPair(ctx context.Context, region, name, publicKey string) error {
-	return s.compute(ctx, region, http.MethodPost, "/os-keypairs",
-		map[string]any{"keypair": map[string]string{"name": name, "public_key": publicKey}}, nil)
-}
-
-func (s *Session) DeleteKeyPair(ctx context.Context, region, name string) error {
-	return s.compute(ctx, region, http.MethodDelete, "/os-keypairs/"+url.PathEscape(name), nil, nil)
-}
-
-func (s *Session) Interfaces(ctx context.Context, region, server string) ([]Interface, error) {
-	return pages[Interface](ctx, s, Compute, region, serverPath(server)+"/os-interface", "interfaceAttachments")
-}
-
-func (s *Session) AttachInterface(ctx context.Context, region, server, network string) error {
-	return s.compute(ctx, region, http.MethodPost, serverPath(server)+"/os-interface",
-		map[string]any{"interfaceAttachment": map[string]string{"net_id": network}}, nil)
-}
-
-func (s *Session) DetachInterface(ctx context.Context, region, server, port string) error {
-	return s.compute(ctx, region, http.MethodDelete, serverPath(server)+"/os-interface/"+url.PathEscape(port), nil, nil)
-}
-
-func (s *Session) Attachments(ctx context.Context, region, server string) ([]Attachment, error) {
-	return pages[Attachment](ctx, s, Compute, region, serverPath(server)+"/os-volume_attachments", "volumeAttachments")
-}
-
-func (s *Session) AttachVolume(ctx context.Context, region, server, volume string) error {
-	return s.compute(ctx, region, http.MethodPost, serverPath(server)+"/os-volume_attachments",
-		map[string]any{"volumeAttachment": map[string]string{"volumeId": volume}}, nil)
-}
-
-func (s *Session) DetachVolume(ctx context.Context, region, server, volume string) error {
-	return s.compute(ctx, region, http.MethodDelete, serverPath(server)+"/os-volume_attachments/"+url.PathEscape(volume), nil, nil)
+func (s *Session) Unrescue(ctx context.Context, region, id string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error { return servers.Unrescue(ctx, c, part(id)).ExtractErr() })
 }
 
 func (s *Session) Console(ctx context.Context, region, id string, lines int) (string, error) {
-	var out struct{ Output string }
-	err := s.Act(ctx, region, id, map[string]any{"os-getConsoleOutput": map[string]int{"length": lines}}, &out)
-	return out.Output, err
+	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (string, error) {
+		return servers.ShowConsoleOutput(ctx, c, part(id), servers.ShowConsoleOutputOpts{Length: lines}).Extract()
+	})
+}
+
+// ConsoleURL is the address of a server's screen, which exists since version
+// 2.6 of the service.
+func (s *Session) ConsoleURL(ctx context.Context, region, id string) (string, error) {
+	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (string, error) {
+		c.Microversion = "2.6"
+		out, err := remoteconsoles.Create(ctx, c, part(id), remoteconsoles.CreateOpts{
+			Protocol: remoteconsoles.ConsoleProtocolVNC, Type: remoteconsoles.ConsoleTypeNoVNC}).Extract()
+		if err != nil {
+			return "", err
+		}
+		return out.URL, nil
+	})
+}
+
+func (s *Session) Flavors(ctx context.Context, region string) ([]Flavor, error) {
+	return list(ctx, s, Compute, region, flavors.ExtractFlavors, func(c *gophercloud.ServiceClient, marker string) pagination.Pager {
+		return flavors.ListDetail(c, flavors.ListOpts{Marker: marker})
+	})
+}
+
+func (s *Session) Limits(ctx context.Context, region string) (Limits, error) {
+	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (Limits, error) {
+		out, err := limits.Get(ctx, c, nil).Extract()
+		if err != nil {
+			return Limits{}, err
+		}
+		return out.Absolute, nil
+	})
+}
+
+func (s *Session) KeyPairs(ctx context.Context, region string) ([]KeyPair, error) {
+	return list(ctx, s, Compute, region, keypairs.ExtractKeyPairs, func(c *gophercloud.ServiceClient, _ string) pagination.Pager {
+		return keypairs.List(c, nil)
+	})
+}
+
+func (s *Session) CreateKeyPair(ctx context.Context, region, name, publicKey string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return keypairs.Create(ctx, c, keypairs.CreateOpts{Name: name, PublicKey: publicKey}).Err
+	})
+}
+
+func (s *Session) DeleteKeyPair(ctx context.Context, region, name string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error { return keypairs.Delete(ctx, c, part(name), nil).ExtractErr() })
+}
+
+func (s *Session) Interfaces(ctx context.Context, region, server string) ([]Interface, error) {
+	return list(ctx, s, Compute, region, attachinterfaces.ExtractInterfaces, func(c *gophercloud.ServiceClient, _ string) pagination.Pager {
+		return attachinterfaces.List(c, part(server))
+	})
+}
+
+func (s *Session) AttachInterface(ctx context.Context, region, server, network string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return attachinterfaces.Create(ctx, c, part(server), attachinterfaces.CreateOpts{NetworkID: network}).Err
+	})
+}
+
+func (s *Session) DetachInterface(ctx context.Context, region, server, port string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return attachinterfaces.Delete(ctx, c, part(server), part(port)).ExtractErr()
+	})
+}
+
+func (s *Session) Attachments(ctx context.Context, region, server string) ([]Attachment, error) {
+	return list(ctx, s, Compute, region, volumeattach.ExtractVolumeAttachments, func(c *gophercloud.ServiceClient, _ string) pagination.Pager {
+		return volumeattach.List(c, part(server))
+	})
+}
+
+func (s *Session) AttachVolume(ctx context.Context, region, server, volume string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return volumeattach.Create(ctx, c, part(server), volumeattach.CreateOpts{VolumeID: volume}).Err
+	})
+}
+
+func (s *Session) DetachVolume(ctx context.Context, region, server, volume string) error {
+	return tell(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) error {
+		return volumeattach.Delete(ctx, c, part(server), part(volume)).ExtractErr()
+	})
 }
 
 // Images lists what the cloud itself publishes, not what the account uploaded.
 func (s *Session) Images(ctx context.Context, region string) ([]Image, error) {
-	return pages[Image](ctx, s, ImageService, region, "/v2/images?visibility=public&status=active&limit=500", "images")
-}
-
-type NetworkInfo struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Subnets  []string `json:"subnets"`
-	Tags     []string `json:"tags"`
-	Shared   bool     `json:"shared"`
-	External bool     `json:"router:external"`
-}
-
-type SubnetInfo struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	NetworkID string `json:"network_id"`
-	CIDR      string `json:"cidr"`
-	Gateway   string `json:"gateway_ip"`
-}
-
-type Port struct {
-	ID        string `json:"id"`
-	DeviceID  string `json:"device_id"`
-	Owner     string `json:"device_owner"`
-	NetworkID string `json:"network_id"`
-}
-
-func (s *Session) network(ctx context.Context, region, method, path string, body, out any) error {
-	return s.Do(ctx, Call{Service: Network, Region: region, Method: method, Path: "/v2.0" + path, Body: body, Out: out})
-}
-
-func (s *Session) Networks(ctx context.Context, region string) ([]NetworkInfo, error) {
-	return pages[NetworkInfo](ctx, s, Network, region, "/v2.0/networks", "networks")
-}
-
-func (s *Session) NetworkByID(ctx context.Context, region, id string) (NetworkInfo, error) {
-	var out struct{ Network NetworkInfo }
-	err := s.network(ctx, region, http.MethodGet, networkPath(id), nil, &out)
-	return out.Network, err
-}
-
-func (s *Session) CreateNetwork(ctx context.Context, region, name string) (NetworkInfo, error) {
-	var out struct{ Network NetworkInfo }
-	err := s.network(ctx, region, http.MethodPost, "/networks", map[string]any{"network": map[string]string{"name": name}}, &out)
-	return out.Network, err
-}
-
-func (s *Session) TagNetwork(ctx context.Context, region, id string, tags []string) error {
-	return s.network(ctx, region, http.MethodPut, networkPath(id)+"/tags", map[string]any{"tags": tags}, nil)
-}
-
-func (s *Session) DeleteNetwork(ctx context.Context, region, id string) error {
-	return s.network(ctx, region, http.MethodDelete, networkPath(id), nil, nil)
-}
-
-func (s *Session) Subnets(ctx context.Context, region string) ([]SubnetInfo, error) {
-	return pages[SubnetInfo](ctx, s, Network, region, "/v2.0/subnets", "subnets")
-}
-
-// CreateSubnet makes a subnet without a gateway: with one, a server on it
-// would be handed a second default route that leads nowhere.
-func (s *Session) CreateSubnet(ctx context.Context, region, network, name, cidr string) (SubnetInfo, error) {
-	var out struct{ Subnet SubnetInfo }
-	err := s.network(ctx, region, http.MethodPost, "/subnets", map[string]any{"subnet": map[string]any{
-		"network_id": network, "name": name, "cidr": cidr, "ip_version": 4, "enable_dhcp": true, "gateway_ip": nil}}, &out)
-	return out.Subnet, err
-}
-
-func (s *Session) DeleteSubnet(ctx context.Context, region, id string) error {
-	return s.network(ctx, region, http.MethodDelete, "/subnets/"+url.PathEscape(id), nil, nil)
-}
-
-func (s *Session) Ports(ctx context.Context, region string) ([]Port, error) {
-	return pages[Port](ctx, s, Network, region, "/v2.0/ports", "ports")
-}
-
-type Volume struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	SizeGb      int               `json:"size"`
-	Status      string            `json:"status"`
-	Metadata    map[string]string `json:"metadata"`
-	CreatedAt   string            `json:"created_at"`
-	Attachments []struct {
-		ServerID string `json:"server_id"`
-		Device   string `json:"device"`
-	} `json:"attachments"`
-}
-
-func (s *Session) block(ctx context.Context, c Call) error {
-	c.Service = BlockStorage
-	return s.Do(ctx, c)
+	return list(ctx, s, ImageService, region, images.ExtractImages, func(c *gophercloud.ServiceClient, marker string) pagination.Pager {
+		return images.List(c, images.ListOpts{Visibility: images.ImageVisibilityPublic, Status: images.ImageStatusActive, Limit: 500, Marker: marker})
+	})
 }
 
 func (s *Session) Volumes(ctx context.Context, region string) ([]Volume, error) {
-	return pages[Volume](ctx, s, BlockStorage, region, "/volumes/detail", "volumes")
+	return list(ctx, s, BlockStorage, region, volumes.ExtractVolumes, func(c *gophercloud.ServiceClient, marker string) pagination.Pager {
+		return volumes.List(c, volumes.ListOpts{Marker: marker})
+	})
 }
 
 func (s *Session) Volume(ctx context.Context, region, id string) (Volume, error) {
-	var out struct{ Volume Volume }
-	err := s.block(ctx, Call{Region: region, Method: http.MethodGet, Path: volumePath(id), Out: &out})
-	return out.Volume, err
+	return ask(ctx, s, BlockStorage, region, func(c *gophercloud.ServiceClient) (Volume, error) {
+		return plain(volumes.Get(ctx, c, part(id)).Extract())
+	})
 }
 
 func (s *Session) CreateVolume(ctx context.Context, region, name string, sizeGb int, zone string, metadata map[string]string) (Volume, error) {
-	volume := map[string]any{"name": name, "size": sizeGb, "metadata": metadata}
-	if zone != "" {
-		volume["availability_zone"] = zone
-	}
-	var out struct{ Volume Volume }
-	err := s.block(ctx, Call{Region: region, Method: http.MethodPost, Path: "/volumes", Body: map[string]any{"volume": volume}, Out: &out})
-	return out.Volume, err
+	return ask(ctx, s, BlockStorage, region, func(c *gophercloud.ServiceClient) (Volume, error) {
+		return plain(volumes.Create(ctx, c, volumes.CreateOpts{Name: name, Size: sizeGb, AvailabilityZone: zone, Metadata: metadata}, nil).Extract())
+	})
 }
 
 // ExtendVolume grows a volume. One in use can only grow with version 3.42 of
 // the service.
 func (s *Session) ExtendVolume(ctx context.Context, region, id string, sizeGb int, inUse bool) error {
-	c := Call{Region: region, Method: http.MethodPost, Path: volumePath(id) + "/action",
-		Body: map[string]any{"os-extend": map[string]int{"new_size": sizeGb}}}
-	if inUse {
-		c.Head = map[string]string{"OpenStack-API-Version": "volume 3.42"}
-	}
-	return s.block(ctx, c)
+	return tell(ctx, s, BlockStorage, region, func(c *gophercloud.ServiceClient) error {
+		if inUse {
+			c.Microversion = "3.42"
+		}
+		return volumes.ExtendSize(ctx, c, part(id), volumes.ExtendSizeOpts{NewSize: sizeGb}).ExtractErr()
+	})
 }
 
 func (s *Session) DeleteVolume(ctx context.Context, region, id string) error {
-	return s.block(ctx, Call{Region: region, Method: http.MethodDelete, Path: volumePath(id)})
+	return tell(ctx, s, BlockStorage, region, func(c *gophercloud.ServiceClient) error { return volumes.Delete(ctx, c, part(id), nil).ExtractErr() })
 }
 
-func (s *Session) SubnetByID(ctx context.Context, region, id string) (SubnetInfo, error) {
-	var out struct{ Subnet SubnetInfo }
-	err := s.network(ctx, region, http.MethodGet, "/subnets/"+url.PathEscape(id), nil, &out)
-	return out.Subnet, err
+// StorageKeys are the keys this user has for object storage.
+func (s *Session) StorageKeys(ctx context.Context) ([]StorageKey, error) {
+	c, user := identity(s.cloud, s.login.AuthURL), part(s.UserID())
+	return every(ctx, func(string) pagination.Pager { return ec2credentials.List(c, user) }, ec2credentials.ExtractCredentials)
 }
 
-func serverPath(id string) string  { return "/servers/" + url.PathEscape(id) }
-func networkPath(id string) string { return "/networks/" + url.PathEscape(id) }
-func volumePath(id string) string  { return "/volumes/" + url.PathEscape(id) }
+func (s *Session) CreateStorageKey(ctx context.Context) (StorageKey, error) {
+	c := identity(s.cloud, s.login.AuthURL)
+	out, err := plain(ec2credentials.Create(ctx, c, part(s.UserID()), ec2credentials.CreateOpts{TenantID: s.ProjectID()}).Extract())
+	return out, refused(ctx, err)
+}
+
+func plain[T any](v *T, err error) (T, error) {
+	if err != nil || v == nil {
+		var none T
+		return none, err
+	}
+	return *v, nil
+}
+
+// When is a time that may be missing from an answer.
+func When(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	t = t.UTC()
+	return &t
+}

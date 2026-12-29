@@ -3,9 +3,10 @@ package aws
 import (
 	"context"
 	"encoding/base64"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -27,7 +28,7 @@ var deleteServer = flow("do", map[string]action[contract.RefParams, none]{
 			return steps.Go("address"), nil
 		}
 		if i.State != "shutting-down" {
-			if err := module.Gone(r.Do(ctx, "TerminateInstances", url.Values{"InstanceId.1": {i.ID}}, nil)); err != nil {
+			if err := module.Gone(dropServer(ctx, r, i.ID)); err != nil {
 				return steps.Next{}, err
 			}
 		}
@@ -44,7 +45,7 @@ var deleteServer = flow("do", map[string]action[contract.RefParams, none]{
 			return steps.Finish(nil), nil
 		}
 		return waiting("Giving back the address", "The address was not given back in time."),
-			busy(r.Do(ctx, "ReleaseAddress", url.Values{"AllocationId": {fixed.ID}}, nil))
+			busy(dropAddress(ctx, r, fixed.ID))
 	},
 })
 
@@ -61,31 +62,26 @@ var power = flow("ask", map[string]action[contract.PowerParams, powerState]{
 		if r.Name == "" {
 			return steps.Next{}, missing("server")
 		}
-		var do string
+		one := []string{i.ID}
 		switch op.Params.To {
 		case "on":
 			if i.State == "stopping" {
 				return waiting("Waiting for the server to stop", "The server did not stop in time."), nil
 			}
 			if i.State == "stopped" {
-				do = "StartInstances"
+				err = aws.Tell(ctx, r.API.StartInstances, &ec2.StartInstancesInput{InstanceIds: one})
 			}
 		case "off":
 			if i.State == "running" || i.State == "pending" {
-				do = "StopInstances"
+				err = aws.Tell(ctx, r.API.StopInstances, &ec2.StopInstancesInput{InstanceIds: one})
 			}
 		case "reboot":
-			do = "RebootInstances"
+			err = aws.Tell(ctx, r.API.RebootInstances, &ec2.RebootInstancesInput{InstanceIds: one})
 			op.State.After = time.Now().Add(pace).UnixMilli()
 		default:
 			return steps.Next{}, protocol.Invalid("to", "A server can be turned on, off or rebooted.")
 		}
-		if do != "" {
-			if err := r.Do(ctx, do, url.Values{"InstanceId.1": {i.ID}}, nil); err != nil {
-				return steps.Next{}, err
-			}
-		}
-		return steps.Go("wait"), nil
+		return steps.Go("wait"), err
 	},
 	"wait": func(ctx context.Context, a account, op *steps.Op[contract.PowerParams, powerState]) (steps.Next, error) {
 		i, r, err := where(ctx, a, op.Params.Ref, instance)
@@ -112,16 +108,19 @@ func console(ctx context.Context, c *protocol.Connection, p contract.ConsolePara
 	if err != nil {
 		return out, err
 	}
-	var said struct {
-		Output string `xml:"output"`
+	said, err := aws.Ask(ctx, r.API.GetConsoleOutput, &ec2.GetConsoleOutputInput{InstanceId: &i.ID, Latest: new(true)})
+	if err != nil {
+		// Older machines only keep what was printed at the last start.
+		said, err = aws.Ask(ctx, r.API.GetConsoleOutput, &ec2.GetConsoleOutputInput{InstanceId: &i.ID})
 	}
-	// Older machines only keep what was printed at the last start.
-	if err := r.Do(ctx, "GetConsoleOutput", url.Values{"InstanceId": {i.ID}, "Latest": {"true"}}, &said); err != nil {
-		if err := r.Do(ctx, "GetConsoleOutput", url.Values{"InstanceId": {i.ID}}, &said); err != nil {
-			return out, err
-		}
+	if err != nil {
+		return out, err
 	}
-	text, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(said.Output), ""))
+	printed := ""
+	if said.Output != nil {
+		printed = *said.Output
+	}
+	text, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(printed), ""))
 	if err != nil {
 		return out, protocol.Errorf(protocol.Unavailable, "The console could not be read.")
 	}

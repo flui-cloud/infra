@@ -1,14 +1,15 @@
 package fakeopenstack
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 func (c *Cloud) server(t *thing) M {
-	out := M{"id": t.id, "name": t.body["name"], "metadata": t.body["metadata"], "created": t.made.UTC(), "updated": fmt.Sprint(t.body["changes"]), "flavor": M{"id": t.body["flavorRef"]},
+	changes, _ := t.body["changes"].(int)
+	out := M{"id": t.id, "name": t.body["name"], "metadata": t.body["metadata"], "created": t.made.UTC(), "updated": t.made.Add(time.Duration(changes) * time.Second).UTC().Format(time.RFC3339), "flavor": M{"id": t.body["flavorRef"]},
 		"OS-EXT-AZ:availability_zone": t.body["zone"], "status": "BUILD", "addresses": M{}}
 	if !c.ready(t) || len(t.body["networks"].([]any)) != 1 {
 		return out
@@ -79,8 +80,6 @@ func (c *Cloud) compute(base string) {
 					text = c.faults.Console[min(t.body["restarts"].(int), n-1)]
 				}
 				return 200, M{"output": text}
-			case "os-getVNCConsole":
-				return 200, M{"console": M{"url": "https://console.example/1"}}
 			case "reboot":
 				t.body["restarts"] = t.body["restarts"].(int) + 1
 			case "os-start", "unrescue":
@@ -96,8 +95,17 @@ func (c *Cloud) compute(base string) {
 			c.Actions = append(c.Actions, name)
 			n, _ := t.body["changes"].(int)
 			t.body["changes"] = n + 1
+			if name == "rescue" {
+				return 200, nil
+			}
 		}
 		return 202, nil
+	})
+	c.write("POST "+base+"/servers/{id}/remote-consoles", func(r *http.Request, in M) (int, any) {
+		if r.Header.Get("OpenStack-API-Version") != "compute 2.6" || in["remote_console"].(M)["type"] != "novnc" {
+			return 404, notFound
+		}
+		return 200, M{"remote_console": M{"protocol": "vnc", "type": "novnc", "url": "https://console.example/1"}}
 	})
 	c.pages(base+"/os-keypairs", "keypairs", func(t *thing) M { return M{"keypair": t.body} })
 	c.write("POST "+base+"/os-keypairs", func(r *http.Request, in M) (int, any) {
@@ -135,7 +143,7 @@ func (c *Cloud) compute(base string) {
 			return refuse(409, "Cannot 'attach_interface' while it is in vm_state building")
 		}
 		p := c.add("ports", t.region, "", M{"device_id": t.id, "device_owner": "compute:nova", "network_id": in["interfaceAttachment"].(M)["net_id"]})
-		return 202, M{"interfaceAttachment": M{"port_id": p.id}}
+		return 200, M{"interfaceAttachment": M{"port_id": p.id}}
 	})
 	c.write("DELETE "+base+"/servers/{id}/os-interface/{port}", func(r *http.Request, _ M) (int, any) {
 		if p := c.find("ports", r, "port"); p != nil {
@@ -166,7 +174,7 @@ func (c *Cloud) compute(base string) {
 				return refuse(400, "server and volume are not in the same availability_zone")
 			}
 			v.body["server"] = server.id
-			return 202, M{"volumeAttachment": M{"id": v.id}}
+			return 200, M{"volumeAttachment": M{"id": v.id}}
 		}
 		return 404, notFound
 	})

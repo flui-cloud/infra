@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"context"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -130,14 +132,10 @@ func linesOf(g aws.Group) map[line]string {
 		for _, p := range all {
 			l := line{out: outward, protocol: p.Protocol, from: -1, to: -1}
 			if p.From != nil && p.To != nil {
-				l.from, l.to = *p.From, *p.To
+				l.from, l.to = int(*p.From), int(*p.To)
 			}
-			for _, r := range p.IPv4 {
-				l.peer = r.Range
-				out[l] = r.Note
-			}
-			for _, r := range p.IPv6 {
-				l.peer = r.Range
+			for _, r := range p.Peers {
+				l.peer = r.Peer
 				out[l] = r.Note
 			}
 		}
@@ -203,57 +201,74 @@ func (l line) rule(note string) contract.Rule {
 	return r
 }
 
-// change adds or takes away lines, those coming in and those going out in a
-// call each.
-func change(ctx context.Context, r aws.EC2Region, group, verb string, all map[line]string) error {
+// changing is one way to change lines, coming in or going out.
+type changing func(ctx context.Context, r aws.EC2Region, group string, out bool, all []types.IpPermission) error
+
+func authorize(ctx context.Context, r aws.EC2Region, group string, out bool, all []types.IpPermission) error {
+	if out {
+		return aws.Tell(ctx, r.API.AuthorizeSecurityGroupEgress, &ec2.AuthorizeSecurityGroupEgressInput{GroupId: &group, IpPermissions: all})
+	}
+	return aws.Tell(ctx, r.API.AuthorizeSecurityGroupIngress, &ec2.AuthorizeSecurityGroupIngressInput{GroupId: &group, IpPermissions: all})
+}
+
+func revoke(ctx context.Context, r aws.EC2Region, group string, out bool, all []types.IpPermission) error {
+	if out {
+		return aws.Tell(ctx, r.API.RevokeSecurityGroupEgress, &ec2.RevokeSecurityGroupEgressInput{GroupId: &group, IpPermissions: all})
+	}
+	return aws.Tell(ctx, r.API.RevokeSecurityGroupIngress, &ec2.RevokeSecurityGroupIngressInput{GroupId: &group, IpPermissions: all})
+}
+
+func rename(ctx context.Context, r aws.EC2Region, group string, out bool, all []types.IpPermission) error {
+	if out {
+		return aws.Tell(ctx, r.API.UpdateSecurityGroupRuleDescriptionsEgress, &ec2.UpdateSecurityGroupRuleDescriptionsEgressInput{GroupId: &group, IpPermissions: all})
+	}
+	return aws.Tell(ctx, r.API.UpdateSecurityGroupRuleDescriptionsIngress, &ec2.UpdateSecurityGroupRuleDescriptionsIngressInput{GroupId: &group, IpPermissions: all})
+}
+
+// change does it to the lines coming in and to those going out, in a call
+// each.
+func change(ctx context.Context, r aws.EC2Region, group string, do changing, all map[line]string) error {
 	for _, out := range []bool{false, true} {
-		p, n := url.Values{"GroupId": {group}}, 0
+		some := []types.IpPermission{}
 		for l, note := range all {
-			if l.out != out {
-				continue
+			if l.out == out {
+				some = append(some, l.permission(note))
 			}
-			if verb == "Revoke" {
-				note = ""
-			}
-			n++
-			l.write(p, "IpPermissions."+strconv.Itoa(n), note)
 		}
-		if n == 0 {
+		if len(some) == 0 {
 			continue
 		}
-		if err := r.Do(ctx, changing(verb, out), p, nil); err != nil {
+		if err := do(ctx, r, group, out, some); err != nil {
 			return already(err, "InvalidPermission.NotFound")
 		}
 	}
 	return nil
 }
 
-// changing is the name AWS gives to a change of lines.
-func changing(verb string, out bool) string {
-	side := "Ingress"
-	if out {
-		side = "Egress"
+func (l line) permission(note string) types.IpPermission {
+	p := types.IpPermission{IpProtocol: &l.protocol}
+	if l.protocol != "-1" {
+		p.FromPort, p.ToPort = new(int32(l.from)), new(int32(l.to))
 	}
-	if verb == "Update" {
-		return "UpdateSecurityGroupRuleDescriptions" + side
+	var said *string
+	if note != "" {
+		said = &note
 	}
-	return verb + "SecurityGroup" + side
+	if strings.Contains(l.peer, ":") {
+		p.Ipv6Ranges = []types.Ipv6Range{{CidrIpv6: &l.peer, Description: said}}
+	} else {
+		p.IpRanges = []types.IpRange{{CidrIp: &l.peer, Description: said}}
+	}
+	return p
 }
 
-func (l line) write(p url.Values, at, note string) {
-	p.Set(at+".IpProtocol", l.protocol)
-	if l.protocol != "-1" {
-		p.Set(at+".FromPort", strconv.Itoa(l.from))
-		p.Set(at+".ToPort", strconv.Itoa(l.to))
+// unnamed are lines without their notes, which do not count to take one away.
+func unnamed(all map[line]string) map[line]string {
+	out := map[line]string{}
+	for l := range all {
+		out[l] = ""
 	}
-	list, name := ".IpRanges.1", ".CidrIp"
-	if strings.Contains(l.peer, ":") {
-		list, name = ".Ipv6Ranges.1", ".CidrIpv6"
-	}
-	p.Set(at+list+name, l.peer)
-	if note != "" {
-		p.Set(at+list+".Description", note)
-	}
+	return out
 }
 
 func without(all, drop map[line]string) map[line]string {

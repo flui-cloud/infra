@@ -27,4 +27,9 @@ jobs:
       - run: go vet ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go test -race ./...
+      # The price list has no library. This says when OVHcloud changes it.
+      - if: github.event_name == 'schedule'
+        run: |
+          curl -fsS -m 60 --retry 3 https://eu.api.ovh.com/v1/order.json -o "$RUNNER_TEMP/order.json"
+          PRICE_LIST_SCHEMA="$RUNNER_TEMP/order.json" go test -count=1 ./providers/ovh
       - run: WITH_FAKE=1 scripts/build-modules.sh "$RUNNER_TEMP/modules"

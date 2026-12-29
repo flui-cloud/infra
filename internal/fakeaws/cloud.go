@@ -4,6 +4,8 @@
 package fakeaws
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -17,7 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/flui-cloud/infra/aws"
+	sdk "github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
 const (
@@ -99,6 +102,13 @@ func (c *Cloud) AccessKeys() (n int) {
 }
 
 func (c *Cloud) Writes() int { c.mu.Lock(); defer c.mu.Unlock(); return c.writes }
+
+// Vanish takes everything of a kind away at once.
+func (c *Cloud) Vanish(kind string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.things = slices.DeleteFunc(c.things, func(t *thing) bool { return t.kind == kind })
+}
 
 // Things names what the account holds, shown or not.
 func (c *Cloud) Things() []string {
@@ -279,7 +289,8 @@ func (c *Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// signed checks the request the way AWS does, by signing it again.
+// signed checks the request the way AWS does: by signing again, with the
+// library's own signer, the headers the request says it signed.
 func signed(r *http.Request, body []byte) (service, region string, good bool) {
 	given := r.Header.Get("Authorization")
 	_, rest, _ := strings.Cut(given, "Credential=")
@@ -291,15 +302,18 @@ func signed(r *http.Request, body []byte) (service, region string, good bool) {
 	if err != nil {
 		return scope[3], scope[2], false
 	}
-	head := map[string]string{}
-	for _, name := range []string{"Content-Type", "X-Amz-Target"} {
-		if v := r.Header.Get(name); v != "" {
-			head[name] = v
+	again := &http.Request{Method: r.Method, URL: &url.URL{Scheme: "http", Host: r.Host, Path: r.URL.Path}, Host: r.Host, Header: http.Header{}}
+	_, names, _ := strings.Cut(given, "SignedHeaders=")
+	for _, name := range strings.Split(strings.SplitN(names, ",", 2)[0], ";") {
+		if name == "content-length" {
+			again.ContentLength = r.ContentLength
+		} else if name != "host" {
+			again.Header[http.CanonicalHeaderKey(name)] = r.Header.Values(name)
 		}
 	}
-	u := &url.URL{Scheme: "http", Host: r.Host, Path: r.URL.Path}
-	aws.Key{ID: KeyID, Secret: Secret}.Sign(r.Method, u, head, body, scope[3], scope[2], at)
-	return scope[3], scope[2], head["Authorization"] == given
+	sum := sha256.Sum256(body)
+	err = v4.NewSigner().SignHTTP(r.Context(), sdk.Credentials{AccessKeyID: KeyID, SecretAccessKey: Secret}, again, hex.EncodeToString(sum[:]), scope[3], scope[2], at)
+	return scope[3], scope[2], err == nil && again.Header.Get("Authorization") == given
 }
 
 func fail(w http.ResponseWriter, service string, no *refusal) {

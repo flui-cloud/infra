@@ -202,4 +202,19 @@ func TestHetzner(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a refusal without words", func(t *testing.T) {
+		for status, want := range map[int]protocol.Code{401: protocol.InvalidCredentials, 403: protocol.PermissionDenied, 404: protocol.NotFound, 429: protocol.RateLimited, 502: protocol.Unavailable} {
+			account := hetznerAccount(t, func(a *fakehetzner.Account) {
+				a.Broken = func(w http.ResponseWriter) bool {
+					w.Header().Set("Retry-After", "7")
+					saying(status, "text/html", "<html>")(w, nil)
+					return true
+				}
+			})
+			err := ask(t, account, "servers.list", contract.ListParams{}, nil)
+			if e, ok := err.(*protocol.Error); !ok || e.Code != want || status == 429 && e.RetryAfterMs != 7000 {
+				t.Errorf("%d: %+v", status, err)
+			}
+		}
+	})
 }

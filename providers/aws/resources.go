@@ -3,10 +3,10 @@ package aws
 import (
 	"context"
 	"maps"
-	"net/url"
 	"slices"
-	"strconv"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -16,7 +16,6 @@ import (
 )
 
 func sorted(l map[string]string) []string { return slices.Sorted(maps.Keys(l)) }
-func digits(n int) string                 { return strconv.Itoa(n) }
 
 // kind is one sort of thing in a region: how to find it and how to delete it.
 type kind struct {
@@ -37,10 +36,45 @@ func finder[T any](list func(r aws.EC2Region) func(ctx context.Context, f ...aws
 	}
 }
 
-func dropBy(action, parameter string) func(context.Context, aws.EC2Region, string) error {
-	return func(ctx context.Context, r aws.EC2Region, id string) error {
-		return r.Do(ctx, action, url.Values{parameter: {id}}, nil)
+func dropServer(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.TerminateInstances, &ec2.TerminateInstancesInput{InstanceIds: []string{id}})
+}
+
+func dropVolume(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.DeleteVolume, &ec2.DeleteVolumeInput{VolumeId: &id})
+}
+
+func dropAddress(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.ReleaseAddress, &ec2.ReleaseAddressInput{AllocationId: &id})
+}
+
+func dropSubnet(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.DeleteSubnet, &ec2.DeleteSubnetInput{SubnetId: &id})
+}
+
+func dropGroup(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.DeleteSecurityGroup, &ec2.DeleteSecurityGroupInput{GroupId: &id})
+}
+
+func dropVPC(ctx context.Context, r aws.EC2Region, id string) error {
+	return aws.Tell(ctx, r.API.DeleteVpc, &ec2.DeleteVpcInput{VpcId: &id})
+}
+
+// fresh is something AWS just said it made.
+func fresh(id *string, r aws.EC2Region, name string) (*contract.Resource, error) {
+	if id == nil || *id == "" {
+		return nil, unsaid(nil)
 	}
+	return &contract.Resource{Ref: contract.Ref{ID: *id, Location: r.Name}, Name: name}, nil
+}
+
+// unsaid is the failure of a call that made something, or of an answer that
+// does not say what.
+func unsaid(err error) error {
+	if err != nil {
+		return err
+	}
+	return protocol.Errorf(protocol.Unavailable, "AWS did not say what it made.")
 }
 
 // kinds are in the order in which things can go: what uses another goes first.
@@ -48,7 +82,7 @@ var kinds = []kind{
 	{contract.TypeServer, "instance-id",
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.Instance, error) { return r.Instances },
 			func(i aws.Instance, region string) *contract.Resource { return instanceResource(region)(i) }),
-		dropBy("TerminateInstances", "InstanceId.1")},
+		dropServer},
 	{contract.TypeVolume, "volume-id",
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.Volume, error) { return r.Volumes }, volumeResource),
 		func(ctx context.Context, r aws.EC2Region, id string) error {
@@ -59,18 +93,18 @@ var kinds = []kind{
 			if free, err := release(ctx, r, v); err != nil || !free {
 				return err
 			}
-			return r.Do(ctx, "DeleteVolume", url.Values{"VolumeId": {id}}, nil)
+			return dropVolume(ctx, r, id)
 		}},
 	{contract.TypeAddress, "allocation-id",
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.Address, error) { return r.Addresses },
 			func(at aws.Address, region string) *contract.Resource { return addressResource(region)(at) }),
-		dropBy("ReleaseAddress", "AllocationId")},
+		dropAddress},
 	{contract.TypeSubnet, "subnet-id",
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.Subnet, error) { return r.Subnets },
 			func(s aws.Subnet, region string) *contract.Resource {
 				return resource(contract.TypeSubnet, s.ID, region, s.Tags, time.Time{})
 			}),
-		dropBy("DeleteSubnet", "SubnetId")},
+		dropSubnet},
 	{contract.TypeGateway, "internet-gateway-id",
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.Gateway, error) { return r.Gateways },
 			func(g aws.Gateway, region string) *contract.Resource {
@@ -88,13 +122,13 @@ var kinds = []kind{
 			func(g aws.Group, region string) *contract.Resource {
 				return resource(contract.TypeFirewall, g.ID, region, g.Tags, time.Time{})
 			}),
-		dropBy("DeleteSecurityGroup", "GroupId")},
+		dropGroup},
 	{contract.TypeNetwork, networkID,
 		finder(func(r aws.EC2Region) func(context.Context, ...aws.Filter) ([]aws.VPC, error) { return r.VPCs },
 			func(v aws.VPC, region string) *contract.Resource {
 				return resource(contract.TypeNetwork, v.ID, region, v.Tags, time.Time{})
 			}),
-		dropBy("DeleteVpc", "VpcId")},
+		dropVPC},
 }
 
 func findResources(ctx context.Context, c *protocol.Connection, p contract.FindParams) (contract.FindResult, error) {
@@ -194,7 +228,10 @@ func foreign(id string) error {
 	return protocol.Errorf(protocol.InvalidRequest, "%s does not belong to this installation of Flui.", id)
 }
 
-const slowToGo = "AWS did not delete everything in time."
+const (
+	goingAway = "Deleting what was made"
+	slowToGo  = "AWS did not delete everything in time."
+)
 
 // remove deletes one thing and goes on once AWS no longer shows it.
 func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Resource) (steps.Next, error) {
@@ -216,6 +253,14 @@ func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Re
 		return steps.Next{}, err
 	}
 	if len(ours) == 0 {
+		// It may have gone between the two reads.
+		_, err := aws.Only(k.find(ctx, in, aws.Where(k.id, there.ID)))
+		if protocol.Is(err, protocol.NotFound) {
+			return waiting(goingAway, slowToGo), nil
+		}
+		if err != nil {
+			return steps.Next{}, err
+		}
 		return steps.Next{}, foreign(r.ID)
 	}
 	if err := busy(k.drop(ctx, in, there.ID)); err != nil {
@@ -225,7 +270,7 @@ func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Re
 		op.State.Asked = map[string]bool{}
 	}
 	op.State.Asked[r.ID] = true
-	return waiting("Deleting what was made", slowToGo), nil
+	return waiting(goingAway, slowToGo), nil
 }
 
 func removeUser(ctx context.Context, a account, op *deletion, r contract.Resource) (steps.Next, error) {
@@ -248,5 +293,5 @@ func removeUser(ctx context.Context, a account, op *deletion, r contract.Resourc
 	}
 	op.State.Asked[r.ID] = true
 	_, err = dropUser(ctx, a, r.ID)
-	return waiting("Deleting what was made", slowToGo), err
+	return waiting(goingAway, slowToGo), err
 }

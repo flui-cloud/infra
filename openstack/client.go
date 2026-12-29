@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"maps"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,11 +17,15 @@ import (
 
 	"github.com/flui-cloud/infra/protocol"
 	"github.com/flui-cloud/infra/rest"
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/projects"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/tokens"
+	"github.com/gophercloud/gophercloud/v2/pagination"
 )
 
 const (
-	tokenMargin  = time.Minute
 	maxPages     = 100
+	signInTime   = 20 * time.Second
 	Compute      = "compute"
 	Network      = "network"
 	BlockStorage = "volumev3"
@@ -31,29 +35,18 @@ const (
 // Login is a user of the cloud.
 type Login struct {
 	AuthURL, Username, Password string
-	UserDomain, ProjectDomain   string
+	UserDomain                  string
 }
 
 // Session is a login that worked. It is safe for calls at the same time.
 type Session struct {
 	login     Login
+	cloud     *gophercloud.ProviderClient
 	mu        sync.Mutex
-	token     string
-	expires   time.Time
-	catalog   []service
+	catalog   []tokens.CatalogEntry
 	projectID string
 	project   string
 	userID    string
-}
-
-type service struct {
-	Type      string `json:"type"`
-	Endpoints []struct {
-		Interface string `json:"interface"`
-		Region    string `json:"region"`
-		RegionID  string `json:"region_id"`
-		URL       string `json:"url"`
-	} `json:"endpoints"`
 }
 
 var (
@@ -64,189 +57,208 @@ var (
 // Open returns the session of a login, signing in when there is none. A
 // changed password is another login.
 func Open(ctx context.Context, l Login) (*Session, error) {
-	key := sha256.Sum256([]byte(strings.Join([]string{l.AuthURL, l.UserDomain, l.ProjectDomain, l.Username, l.Password}, "\x00")))
+	key := sha256.Sum256([]byte(strings.Join([]string{l.AuthURL, l.UserDomain, l.Username, l.Password}, "\x00")))
 	sessionsMu.Lock()
 	s := sessions[key]
 	if s == nil {
-		s = &Session{login: l}
+		s = &Session{login: l, cloud: client()}
+		s.cloud.UseTokenLock()
+		s.cloud.ReauthFunc = s.signIn
 		sessions[key] = s
 	}
 	sessionsMu.Unlock()
-	_, err := s.auth(ctx, "")
-	return s, err
+	if s.cloud.Token() != "" {
+		return s, nil
+	}
+	return s, s.cloud.Reauthenticate(ctx, "")
+}
+
+// client sends each call once: the library only repeats one when it is given
+// a RetryFunc or a RetryBackoffFunc. The exception is a refused token, which
+// it replaces through ReauthFunc.
+func client() *gophercloud.ProviderClient {
+	return &gophercloud.ProviderClient{HTTPClient: *rest.Web}
 }
 
 // ProjectID is the project everything belongs to.
-func (s *Session) ProjectID() string { return s.projectID }
+func (s *Session) ProjectID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.projectID }
 
 // ProjectName is its name.
-func (s *Session) ProjectName() string { return s.project }
+func (s *Session) ProjectName() string { s.mu.Lock(); defer s.mu.Unlock(); return s.project }
 
 // UserID is the user that signed in.
-func (s *Session) UserID() string { return s.userID }
+func (s *Session) UserID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.userID }
 
-// auth returns a token, signing in again when it is about to expire or is the
-// one just refused.
-func (s *Session) auth(ctx context.Context, refused string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.token != "" && s.token != refused && time.Until(s.expires) > tokenMargin {
-		return s.token, nil
-	}
-	if s.projectID == "" {
-		if err := s.findProject(ctx); err != nil {
-			return "", err
-		}
-	}
-	token, said, err := s.signIn(ctx, map[string]any{"project": map[string]any{"id": s.projectID}})
-	if err != nil {
-		return "", err
-	}
-	s.token, s.expires, s.catalog, s.userID = token, said.Token.ExpiresAt, said.Token.Catalog, said.Token.User.ID
-	return token, nil
+func identity(p *gophercloud.ProviderClient, address string) *gophercloud.ServiceClient {
+	return &gophercloud.ServiceClient{ProviderClient: p, Endpoint: address + "/", Type: "identity"}
 }
 
-type signedIn struct {
-	Token struct {
-		ExpiresAt time.Time `json:"expires_at"`
-		Catalog   []service `json:"catalog"`
-		User      struct {
-			ID string `json:"id"`
-		} `json:"user"`
-	} `json:"token"`
+// signIn gets a new token. Every call that needs one waits for the same
+// sign-in, so it does not end with the call that happened to start it.
+func (s *Session) signIn(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signInTime)
+	defer cancel()
+	err := s.enter(ctx)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return protocol.Errorf(protocol.Unavailable, "The provider did not answer the sign-in in time.")
+	}
+	return err
+}
+
+// enter asks with a client of its own, because the session's waits for this
+// to end.
+func (s *Session) enter(ctx context.Context) error {
+	project := s.ProjectID()
+	if project == "" {
+		found, err := s.findProject(ctx)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.projectID, s.project = found.ID, found.Name
+		s.mu.Unlock()
+		project = found.ID
+	}
+	token, said, err := s.token(ctx, project)
+	if err != nil {
+		return err
+	}
+	catalog, err := said.ExtractServiceCatalog()
+	if err != nil {
+		return refused(ctx, err)
+	}
+	user, err := said.ExtractUser()
+	if err != nil {
+		return refused(ctx, err)
+	}
+	if user == nil {
+		return protocol.Errorf(protocol.Unavailable, "The provider accepted the sign-in but did not say who signed in.")
+	}
+	s.mu.Lock()
+	s.catalog, s.userID = catalog.Entries, user.ID
+	s.mu.Unlock()
+	s.cloud.SetToken(token)
+	return nil
+}
+
+func (s *Session) token(ctx context.Context, project string) (string, tokens.CreateResult, error) {
+	l := s.login
+	said := tokens.Create(ctx, identity(client(), l.AuthURL), &gophercloud.AuthOptions{
+		Username: l.Username, Password: l.Password, DomainName: l.UserDomain, Scope: scope(project)})
+	if said.Err != nil {
+		return "", said, refused(ctx, said.Err)
+	}
+	token := said.Header.Get("X-Subject-Token")
+	if token == "" {
+		return "", said, protocol.Errorf(protocol.Unavailable, "The provider accepted the sign-in but returned no token.")
+	}
+	return token, said, nil
+}
+
+func scope(project string) *gophercloud.AuthScope {
+	if project == "" {
+		return nil
+	}
+	return &gophercloud.AuthScope{ProjectID: project}
 }
 
 // findProject asks which project the user can reach: a login is only good for
 // calls once it names one.
-func (s *Session) findProject(ctx context.Context) error {
-	token, _, err := s.signIn(ctx, nil)
+func (s *Session) findProject(ctx context.Context) (projects.Project, error) {
+	token, _, err := s.token(ctx, "")
 	if err != nil {
-		return err
+		return projects.Project{}, err
 	}
-	var out struct {
-		Projects []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Enabled bool   `json:"enabled"`
-		} `json:"projects"`
+	p := client()
+	p.SetToken(token)
+	page, err := projects.ListAvailable(identity(p, s.login.AuthURL)).AllPages(ctx)
+	if err != nil {
+		return projects.Project{}, refused(ctx, err)
 	}
-	if _, err := s.send(ctx, token, http.MethodGet, s.login.AuthURL+"/auth/projects", nil, nil, &out); err != nil {
-		return err
+	usable, err := projects.ExtractProjects(page)
+	if err != nil {
+		return projects.Project{}, refused(ctx, err)
 	}
-	usable := out.Projects[:0]
-	for _, p := range out.Projects {
-		if p.Enabled {
-			usable = append(usable, p)
-		}
-	}
+	usable = slices.DeleteFunc(usable, func(p projects.Project) bool { return !p.Enabled })
 	if len(usable) != 1 {
-		return protocol.Invalid("username", "This user can reach %d active projects. Use one that belongs to exactly one project.", len(usable))
+		return projects.Project{}, protocol.Invalid("username", "This user can reach %d active projects. Use one that belongs to exactly one project.", len(usable))
 	}
-	s.projectID, s.project = usable[0].ID, usable[0].Name
-	return nil
+	return usable[0], nil
 }
 
-func (s *Session) signIn(ctx context.Context, scope map[string]any) (string, *signedIn, error) {
-	l := s.login
-	auth := map[string]any{"identity": map[string]any{"methods": []string{"password"}, "password": map[string]any{
-		"user": map[string]any{"name": l.Username, "password": l.Password, "domain": map[string]any{"name": l.UserDomain}}}}}
-	if scope != nil {
-		auth["scope"] = scope
-	}
-	var out signedIn
-	head, err := s.send(ctx, "", http.MethodPost, l.AuthURL+"/auth/tokens", nil, map[string]any{"auth": auth}, &out)
-	if err != nil {
-		return "", nil, err
-	}
-	token := head.Get("X-Subject-Token")
-	if token == "" {
-		return "", nil, protocol.Errorf(protocol.Unavailable, "The provider accepted the sign-in but returned no token.")
-	}
-	return token, &out, nil
-}
-
-// Regions are the ones this login can reach for a service.
-func (s *Session) Regions(kind string) []string {
+// ends are the public addresses of a service, by region.
+func (s *Session) ends(kind string) []tokens.Endpoint {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []string{}
+	out := []tokens.Endpoint{}
 	for _, one := range s.catalog {
 		if one.Type != kind {
 			continue
 		}
 		for _, e := range one.Endpoints {
-			region := e.RegionID
-			if region == "" {
-				region = e.Region
+			if e.RegionID == "" {
+				e.RegionID = e.Region
 			}
-			if e.Interface == "public" && region != "" && !slices.Contains(out, region) {
-				out = append(out, region)
+			if e.Interface == "public" && e.RegionID != "" {
+				out = append(out, e)
 			}
 		}
 	}
 	return out
 }
 
-func (s *Session) endpoint(kind, region string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, one := range s.catalog {
-		if one.Type != kind {
-			continue
-		}
-		for _, e := range one.Endpoints {
-			if e.Interface == "public" && (e.RegionID == region || e.Region == region) {
-				return strings.TrimRight(e.URL, "/"), nil
-			}
+// Regions are the ones this login can reach for a service.
+func (s *Session) Regions(kind string) []string {
+	out := []string{}
+	for _, e := range s.ends(kind) {
+		if !slices.Contains(out, e.RegionID) {
+			out = append(out, e.RegionID)
 		}
 	}
-	return "", protocol.Invalid("location", "This account cannot use %s for this.", region)
+	return out
 }
 
-// Call is one request to a service in a region.
-type Call struct {
-	Service, Region, Method, Path string
-	Head                          map[string]string
-	Body, Out                     any
-}
+// under is the version the library expects in front of a service's paths. The
+// addresses of the others already carry theirs.
+var under = map[string]string{Network: "v2.0/", ImageService: "v2/"}
 
-// Do sends a call. A token the provider no longer accepts is replaced once.
-func (s *Session) Do(ctx context.Context, c Call) error {
-	base, err := s.endpoint(c.Service, c.Region)
-	if err != nil {
-		return err
-	}
-	return s.DoURL(ctx, base+c.Path, c)
-}
-
-// DoURL is Do for an address already known.
-func (s *Session) DoURL(ctx context.Context, address string, c Call) error {
-	token, err := s.auth(ctx, "")
-	if err != nil {
-		return err
-	}
-	_, err = s.send(ctx, token, c.Method, address, c.Head, c.Body, c.Out)
-	if protocol.Is(err, protocol.InvalidCredentials) {
-		if token, err = s.auth(ctx, token); err != nil {
-			return err
+// in is a service in a region. The address comes from the sign-in, so the
+// library has no version to look up first.
+func (s *Session) in(kind, region string) (*gophercloud.ServiceClient, error) {
+	for _, e := range s.ends(kind) {
+		if e.RegionID == region || e.Region == region {
+			base := strings.TrimRight(e.URL, "/") + "/"
+			return &gophercloud.ServiceClient{ProviderClient: s.cloud, Endpoint: base, ResourceBase: base + under[kind], Type: kind}, nil
 		}
-		_, err = s.send(ctx, token, c.Method, address, c.Head, c.Body, c.Out)
 	}
-	return err
+	return nil, protocol.Invalid("location", "This account cannot use %s for this.", region)
 }
 
-// Identity calls the sign-in service itself.
-func (s *Session) Identity(ctx context.Context, method, path string, body, out any) error {
-	return s.DoURL(ctx, s.login.AuthURL+path, Call{Method: method, Body: body, Out: out})
-}
-
-func (s *Session) send(ctx context.Context, token, method, address string, head map[string]string, body, out any) (http.Header, error) {
-	all := map[string]string{}
-	maps.Copy(all, head)
-	if token != "" {
-		all["X-Auth-Token"] = token
+// refused turns what the library reports into an error Flui understands.
+func refused(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
 	}
-	return rest.Send(ctx, rest.Request{Method: method, URL: address, Head: all, Body: body, Out: out, Refused: refusal})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var own *protocol.Error
+	if errors.As(err, &own) {
+		return own
+	}
+	var stuck *gophercloud.ErrUnableToReauthenticate
+	if errors.As(err, &stuck) {
+		return refused(ctx, stuck.ErrReauth)
+	}
+	var answer gophercloud.ErrUnexpectedResponseCode
+	if errors.As(err, &answer) {
+		return refusal(answer.Actual, answer.ResponseHeader, answer.Body)
+	}
+	var web *url.Error
+	if errors.As(err, &web) {
+		return rest.Unreached(err)
+	}
+	return protocol.Errorf(protocol.Unavailable, "The provider's answer could not be read.").From("", rest.Short(err.Error()))
 }
 
 // said finds the message in the shapes OpenStack services use.
@@ -270,12 +282,12 @@ func said(raw []byte) (code, message string) {
 	return "", ""
 }
 
-func refusal(res *http.Response, raw []byte) error {
+func refusal(status int, head http.Header, raw []byte) error {
 	code, message := said(raw)
 	low := strings.ToLower(code + " " + message)
 	overQuota := strings.Contains(low, "quota") || code == "overLimit" && !strings.Contains(low, "rate")
 	var e *protocol.Error
-	switch status := res.StatusCode; {
+	switch {
 	case status == 401:
 		e = protocol.Errorf(protocol.InvalidCredentials, "The provider refused the username or the password.")
 	case (status == 403 || status == 409 || status == 413) && overQuota:
@@ -290,7 +302,7 @@ func refusal(res *http.Response, raw []byte) error {
 		e.Retryable = true
 	case status == 429 || status == 413:
 		e = protocol.Errorf(protocol.RateLimited, "The provider asked to slow down.")
-		if d := rest.Wait(res.Header); d > 0 {
+		if d := rest.Wait(head); d > 0 {
 			e = e.After(d)
 		}
 	case status == 400 || status == 422:
@@ -299,7 +311,7 @@ func refusal(res *http.Response, raw []byte) error {
 		e = protocol.Errorf(protocol.Unavailable, "The provider had a problem.")
 	}
 	if code == "" {
-		code = strconv.Itoa(res.StatusCode)
+		code = strconv.Itoa(status)
 	}
 	if message != "" && (e.Code == protocol.InvalidRequest || e.Code == protocol.Conflict || e.Code == protocol.PermissionDenied) {
 		e.Message += " It said: " + message
@@ -307,55 +319,46 @@ func refusal(res *http.Response, raw []byte) error {
 	return e.From(code, message)
 }
 
-type link struct {
-	Rel  string `json:"rel"`
-	Href string `json:"href"`
-}
-
-// pages follows a list to its end. Services differ only in the name of the
-// list and of its links.
-func pages[T any](ctx context.Context, s *Session, kind, region, path, name string) ([]T, error) {
-	base, err := s.endpoint(kind, region)
-	if err != nil {
-		return nil, err
-	}
-	all, address := []T{}, base+path
+// every follows a list to its end. The library would open the address each
+// page gives for the next, whose host is often one the outside cannot reach,
+// so only the marker is taken from it.
+func every[T any](ctx context.Context, list func(marker string) pagination.Pager, extract func(pagination.Page) ([]T, error)) ([]T, error) {
+	all, marker := []T{}, ""
 	for range maxPages {
-		var page map[string]json.RawMessage
-		if err := s.DoURL(ctx, address, Call{Method: http.MethodGet, Out: &page}); err != nil {
-			return nil, err
+		next := ""
+		err := list(marker).EachPage(ctx, func(_ context.Context, page pagination.Page) (bool, error) {
+			items, err := extract(page)
+			if err != nil {
+				return false, err
+			}
+			all = append(all, items...)
+			next, err = after(page)
+			return false, err
+		})
+		if err != nil {
+			return nil, refused(ctx, err)
 		}
-		var items []T
-		if err := json.Unmarshal(page[name], &items); err != nil {
-			return nil, protocol.Errorf(protocol.Unavailable, "The provider's list could not be read.")
-		}
-		all = append(all, items...)
-		query := next(page, name)
-		if query == "" || len(items) == 0 {
+		if next == "" {
 			return all, nil
 		}
-		address = base + strings.SplitN(path, "?", 2)[0] + "?" + query
+		marker = next
 	}
 	return nil, protocol.Errorf(protocol.Unavailable, "The provider's list never ended.")
 }
 
-// next returns the query of the following page. Only the query is taken: the
-// link's host is often one the outside cannot reach.
-func next(page map[string]json.RawMessage, name string) string {
-	href := ""
-	var links []link
-	if json.Unmarshal(page[name+"_links"], &links) == nil {
-		for _, l := range links {
-			if l.Rel == "next" {
-				href = l.Href
-			}
-		}
+// after is the marker of the page that follows, or nothing at the end.
+func after(page pagination.Page) (string, error) {
+	address, err := page.NextPageURL()
+	if err != nil || address == "" {
+		return "", err
 	}
-	if href == "" {
-		_ = json.Unmarshal(page["next"], &href)
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", err
 	}
-	if u, err := url.Parse(href); err == nil {
-		return u.RawQuery
+	marker := u.Query().Get("marker")
+	if marker == "" {
+		return "", protocol.Errorf(protocol.Unavailable, "The provider's list goes on in a way Flui does not know.")
 	}
-	return ""
+	return marker, nil
 }

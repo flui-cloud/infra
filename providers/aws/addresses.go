@@ -2,7 +2,9 @@ package aws
 
 import (
 	"context"
-	"net/url"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -35,11 +37,11 @@ func address(ctx context.Context, r aws.EC2Region, id string) (aws.Address, erro
 // give hands a fixed address to a server, whoever has it. The mark comes
 // first: by it the address goes with its server even when that is long gone.
 func give(ctx context.Context, r aws.EC2Region, id, server string) error {
-	err := r.Do(ctx, "CreateTags", url.Values{"ResourceId.1": {id}, "Tag.1.Key": {serverTag}, "Tag.1.Value": {server}}, nil)
+	err := aws.Tell(ctx, r.API.CreateTags, &ec2.CreateTagsInput{Resources: []string{id}, Tags: []types.Tag{{Key: new(serverTag), Value: &server}}})
 	if err != nil {
 		return err
 	}
-	return r.Do(ctx, "AssociateAddress", url.Values{"AllocationId": {id}, "InstanceId": {server}, "AllowReassociation": {"true"}}, nil)
+	return aws.Tell(ctx, r.API.AssociateAddress, &ec2.AssociateAddressInput{AllocationId: &id, InstanceId: &server, AllowReassociation: new(true)})
 }
 
 // moveAddress lets another server answer on an address the world already

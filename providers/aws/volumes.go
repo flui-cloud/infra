@@ -2,9 +2,9 @@ package aws
 
 import (
 	"context"
-	"net/url"
-	"strconv"
 	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -90,7 +90,7 @@ func itself(p contract.RefParams) contract.Ref         { return p.Ref }
 var expandVolume = flow("grow", map[string]action[contract.ExpandVolumeParams, none]{
 	"grow": onVolume(grown, absent("volume"), func(ctx context.Context, r aws.EC2Region, v aws.Volume, op *steps.Op[contract.ExpandVolumeParams, none]) (steps.Next, error) {
 		if v.Size < op.Params.SizeGb {
-			err := r.Do(ctx, "ModifyVolume", url.Values{"VolumeId": {v.ID}, "Size": {strconv.Itoa(op.Params.SizeGb)}}, nil)
+			err := aws.Tell(ctx, r.API.ModifyVolume, &ec2.ModifyVolumeInput{VolumeId: &v.ID, Size: new(int32(op.Params.SizeGb))})
 			// Asked already, by a try whose answer was lost.
 			if err = already(err, "IncorrectModificationState"); err != nil {
 				if code(err) == "VolumeModificationRateExceeded" {
@@ -116,7 +116,7 @@ func release(ctx context.Context, r aws.EC2Region, v aws.Volume) (bool, error) {
 	}
 	for _, at := range v.Attached {
 		if at.State == "attached" || at.State == "busy" {
-			err := r.Do(ctx, "DetachVolume", url.Values{"VolumeId": {v.ID}, "InstanceId": {at.Instance}}, nil)
+			err := aws.Tell(ctx, r.API.DetachVolume, &ec2.DetachVolumeInput{VolumeId: &v.ID, InstanceId: &at.Instance})
 			return false, module.Gone(already(err, "IncorrectState"))
 		}
 	}
@@ -141,7 +141,7 @@ var deleteVolume = flow("do", map[string]action[contract.RefParams, none]{
 			return steps.Next{}, protocol.Errorf(protocol.Conflict, "The volume is still in use by a server.")
 		}
 		if v.State == "available" || v.State == "error" {
-			if err := module.Gone(r.Do(ctx, "DeleteVolume", url.Values{"VolumeId": {v.ID}}, nil)); err != nil {
+			if err := module.Gone(dropVolume(ctx, r, v.ID)); err != nil {
 				return steps.Next{}, err
 			}
 		}

@@ -1,164 +1,84 @@
+// Package aws puts the official library of Amazon Web Services in the shape
+// the module works with: small types, whole lists and the errors of Flui.
 package aws
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"encoding/xml"
-	"io"
-	"net/http"
+	"errors"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
+
+	sdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/freetier"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/pricing"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"github.com/flui-cloud/infra/protocol"
 	"github.com/flui-cloud/infra/rest"
 )
 
-const maxAnswer = 64 << 20
+// Key is an access key.
+type Key struct{ ID, Secret string }
 
 // Client calls the services of one account.
 type Client struct {
 	Key Key
-	// Address replaces every endpoint in tests. The service and the region
-	// are still in the signature.
+	// Address replaces every endpoint in tests.
 	Address string
 }
 
-// Service is where a call goes. Global services are signed for one region.
-// Version is the one of its API, or of JSON for the services that speak it.
-type Service struct{ Name, Region, Version string }
-
-func EC2(region string) Service { return Service{"ec2", region, "2016-11-15"} }
-
-// global is the region calls to the services without one are signed for.
+// global is the region the services without one are called in.
 const global = "us-east-1"
 
-var (
-	STS     = Service{"sts", global, "2011-06-15"}
-	IAM     = Service{"iam", global, "2010-05-08"}
-	Pricing = Service{"pricing", global, "1.1"}
-	// FreeTier only answers here, for every region.
-	FreeTier = Service{"freetier", global, "1.0"}
-)
-
-func (c Client) endpoint(s Service) string {
-	switch {
-	case c.Address != "":
-		return c.Address + "/"
-	case s.Name == "iam":
-		return "https://iam.amazonaws.com/"
-	case s.Name == "freetier":
-		return "https://freetier." + s.Region + ".api.aws/"
-	case s.Name == "pricing":
-		return "https://api.pricing." + s.Region + ".amazonaws.com/"
+// config never lets the library repeat a call: whether to send one again is
+// decided by who knows what the first one may have made.
+func (c Client) config(region string) sdk.Config {
+	out := sdk.Config{Region: region, Credentials: credentials.NewStaticCredentialsProvider(c.Key.ID, c.Key.Secret, ""),
+		HTTPClient: rest.Web, Retryer: func() sdk.Retryer { return sdk.NopRetryer{} }}
+	if c.Address != "" {
+		out.BaseEndpoint = &c.Address
 	}
-	host := "https://" + s.Name + "." + s.Region + ".amazonaws.com"
-	if strings.HasPrefix(s.Region, "cn-") {
-		host += ".cn"
-	}
-	return host + "/"
+	return out
 }
 
-// Query calls EC2, STS or IAM and reads their XML.
-func (c Client) Query(ctx context.Context, s Service, action string, params url.Values, out any) error {
-	form := url.Values{"Action": {action}, "Version": {s.Version}}
-	for k, v := range params {
-		form[k] = v
-	}
-	raw, err := c.send(ctx, s, map[string]string{"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"}, []byte(form.Encode()), action)
-	if err != nil || out == nil {
-		return err
-	}
-	if xml.Unmarshal(raw, out) != nil {
-		return protocol.Errorf(protocol.Unavailable, "The answer of AWS could not be read.")
-	}
-	return nil
+func (c Client) IAM() *iam.Client           { return iam.NewFromConfig(c.config(global)) }
+func (c Client) Pricing() *pricing.Client   { return pricing.NewFromConfig(c.config(global)) }
+func (c Client) FreeTier() *freetier.Client { return freetier.NewFromConfig(c.config(global)) }
+
+// EC2 is EC2 in one region.
+func (c Client) EC2(region string) EC2Region {
+	return EC2Region{API: ec2.NewFromConfig(c.config(region)), Name: region}
 }
 
-// JSON calls the services that speak it.
-func (c Client) JSON(ctx context.Context, s Service, target string, body, out any) error {
-	b, err := json.Marshal(body)
+// Identity is the account behind the key.
+func (c Client) Identity(ctx context.Context) (account string, err error) {
+	out, err := Ask(ctx, sts.NewFromConfig(c.config(global)).GetCallerIdentity, &sts.GetCallerIdentityInput{})
 	if err != nil {
-		return err
+		return "", err
 	}
-	raw, err := c.send(ctx, s, map[string]string{"Content-Type": "application/x-amz-json-" + s.Version, "X-Amz-Target": target}, b, target)
-	if err != nil {
-		return err
-	}
-	if json.Unmarshal(raw, out) != nil {
-		return protocol.Errorf(protocol.Unavailable, "The answer of AWS could not be read.")
-	}
-	return nil
+	return sdk.ToString(out.Account), nil
 }
 
-var web = &http.Client{
-	Timeout:       55 * time.Second,
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+// Ask makes one call of the library and puts its failure in the terms of Flui.
+func Ask[I, O, Options any](ctx context.Context, call func(context.Context, *I, ...func(*Options)) (*O, error), in *I) (*O, error) {
+	out, err := call(ctx, in)
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+	return out, nil
 }
 
-func (c Client) send(ctx context.Context, s Service, head map[string]string, body []byte, action string) ([]byte, error) {
-	u, err := url.Parse(c.endpoint(s))
-	if err != nil {
-		return nil, protocol.Invalid("region", "%q is not a region of AWS.", s.Region)
-	}
-	c.Key.Sign(http.MethodPost, u, head, body, s.Name, s.Region, time.Now())
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	for k, v := range head {
-		req.Header.Set(k, v)
-	}
-	res, err := web.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, protocol.Errorf(protocol.Unavailable, "AWS could not be reached.")
-	}
-	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
-	if err != nil {
-		return nil, protocol.Errorf(protocol.Unavailable, "The answer of AWS was cut short.")
-	}
-	if res.StatusCode >= 300 {
-		return nil, refusal(res.StatusCode, raw, permission(s, action))
-	}
-	return raw, nil
-}
-
-// permission is the name a person looks for in IAM.
-func permission(s Service, action string) string {
-	if at := strings.LastIndex(action, "."); at >= 0 {
-		action = action[at+1:]
-	}
-	return s.Name + ":" + action
-}
-
-// said reads an error in the three shapes AWS has.
-func said(raw []byte) (code, message string) {
-	var x struct {
-		Code    string `xml:"Errors>Error>Code"`
-		Message string `xml:"Errors>Error>Message"`
-		Other   struct {
-			Code    string `xml:"Code"`
-			Message string `xml:"Message"`
-		} `xml:"Error"`
-	}
-	if xml.Unmarshal(raw, &x) == nil && x.Code+x.Other.Code != "" {
-		return x.Code + x.Other.Code, x.Message + x.Other.Message
-	}
-	var j struct {
-		Type string `json:"__type"`
-		Low  string `json:"message"`
-	}
-	if json.Unmarshal(raw, &j) == nil {
-		return j.Type[strings.LastIndex(j.Type, "#")+1:], j.Low
-	}
-	return "", ""
+// Tell is Ask for a call whose answer says nothing.
+func Tell[I, O, Options any](ctx context.Context, call func(context.Context, *I, ...func(*Options)) (*O, error), in *I) error {
+	_, err := Ask(ctx, call, in)
+	return err
 }
 
 func has(code string, parts ...string) bool {
@@ -175,8 +95,42 @@ var (
 	malformedID = regexp.MustCompile(`^Invalid\w*I[dD]\.Malformed$`)
 )
 
-func refusal(status int, raw []byte, permission string) error {
-	code, message := said(raw)
+// permission is the name a person looks for in IAM.
+func permission(err error) string {
+	var o *smithy.OperationError
+	if !errors.As(err, &o) {
+		return ""
+	}
+	return strings.ToLower(strings.ReplaceAll(o.ServiceID, " ", "")) + ":" + o.OperationName
+}
+
+func refusal(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	status := 0
+	var answered *smithyhttp.ResponseError
+	if errors.As(err, &answered) {
+		status = answered.HTTPStatusCode()
+	}
+	var said smithy.APIError
+	if !errors.As(err, &said) {
+		var sent *url.Error
+		var ours *smithy.SerializationError
+		switch {
+		case status >= 500:
+			return protocol.Errorf(protocol.Unavailable, "AWS had a problem.").From(strconv.Itoa(status), "")
+		case errors.As(err, &sent):
+			return rest.Unreached(err)
+		case errors.As(err, &ours):
+			return protocol.Errorf(protocol.InvalidRequest, "The request to AWS is not complete.").From("", err.Error())
+		}
+		return protocol.Errorf(protocol.Unavailable, "The answer of AWS could not be read.")
+	}
+	return refused(status, said.ErrorCode(), said.ErrorMessage(), permission(err))
+}
+
+func refused(status int, code, message, permission string) error {
 	var e *protocol.Error
 	switch {
 	case has(code, "AuthFailure", "InvalidClientTokenId", "SignatureDoesNotMatch", "UnrecognizedClient", "InvalidAccessKeyId", "ExpiredToken", "IncompleteSignature"):
@@ -215,7 +169,7 @@ func refusal(status int, raw []byte, permission string) error {
 			e.Message += " It said: " + rest.Short(message)
 		}
 	}
-	if code == "" {
+	if code == "" || code == "UnknownError" {
 		code = strconv.Itoa(status)
 	}
 	return e.From(code, message)

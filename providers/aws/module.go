@@ -5,7 +5,9 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"strconv"
-	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/freetier"
+	"github.com/aws/aws-sdk-go-v2/service/freetier/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -106,35 +108,20 @@ func descriptor() contract.Descriptor {
 // plan reads whether this is a trial. Without the permission it is unknown.
 func (a account) plan(ctx context.Context) contract.Account {
 	out := contract.Account{Kind: contract.AccountUnknown}
-	var said struct {
-		Type    string `json:"accountPlanType"`
-		Expires any    `json:"accountPlanExpirationDate"`
-		Left    *struct {
-			Amount float64 `json:"amount"`
-			Unit   string  `json:"unit"`
-		} `json:"accountPlanRemainingCredits"`
-	}
-	if a.JSON(ctx, aws.FreeTier, "AWSFreeTierService.GetAccountPlanState", struct{}{}, &said) != nil {
+	said, err := aws.Ask(ctx, a.FreeTier().GetAccountPlanState, &freetier.GetAccountPlanStateInput{})
+	if err != nil {
 		return out
 	}
-	switch said.Type {
-	case "FREE":
+	switch said.AccountPlanType {
+	case types.AccountPlanTypeFree:
 		out.Kind = contract.AccountTrial
-	case "PAID":
+	case types.AccountPlanTypePaid:
 		out.Kind = contract.AccountStandard
 	}
-	if said.Left != nil {
-		out.CreditLeft = &contract.Money{Net: strconv.FormatFloat(said.Left.Amount, 'f', 2, 64), Currency: said.Left.Unit}
+	if left := said.AccountPlanRemainingCredits; left != nil {
+		out.CreditLeft = &contract.Money{Net: strconv.FormatFloat(left.Amount, 'f', 2, 64), Currency: string(left.Unit)}
 	}
-	switch at := said.Expires.(type) {
-	case string:
-		if t, err := time.Parse(time.RFC3339, at); err == nil {
-			out.EndsAt = &t
-		}
-	case float64:
-		t := time.Unix(int64(at), 0).UTC()
-		out.EndsAt = &t
-	}
+	out.EndsAt = said.AccountPlanExpirationDate
 	return out
 }
 

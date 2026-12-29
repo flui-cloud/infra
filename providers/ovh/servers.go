@@ -129,8 +129,8 @@ func chooseMachine(ctx context.Context, s *openstack.Session, op *creation) erro
 	if i < 0 {
 		return protocol.Invalid("machine", "%s is not offered in %s.", p.Machine, st.Region)
 	}
-	if p.DiskGb > flavors[i].DiskGb {
-		return protocol.Invalid("diskGb", "%s has a disk of %d GB, which cannot grow.", p.Machine, flavors[i].DiskGb)
+	if p.DiskGb > flavors[i].Disk {
+		return protocol.Invalid("diskGb", "%s has a disk of %d GB, which cannot grow.", p.Machine, flavors[i].Disk)
 	}
 	st.Flavor = flavors[i].ID
 	return nil
@@ -277,12 +277,8 @@ func taken(name string) error {
 }
 
 func serverResource(o openstack.Server, region string) *contract.Resource {
-	r := &contract.Resource{Ref: contract.Ref{ID: o.ID, Location: region}, Type: contract.TypeServer, Name: o.Name,
-		Role: o.Metadata[contract.LabelRole], Key: o.Metadata[contract.LabelKey]}
-	if o.Created != nil {
-		r.CreatedAt = *o.Created
-	}
-	return r
+	return &contract.Resource{Ref: contract.Ref{ID: o.ID, Location: region}, Type: contract.TypeServer, Name: o.Name,
+		Role: o.Metadata[contract.LabelRole], Key: o.Metadata[contract.LabelKey], CreatedAt: o.Created}
 }
 
 // current reads the server being made. Without one and without an error, the
@@ -329,7 +325,7 @@ func waitActive(ctx context.Context, s *openstack.Session, op *creation) (steps.
 	}
 	// A volume has to be in the server's own zone, also when OVHcloud chose it.
 	if zonesOf(op.State.Region) != nil {
-		op.State.Zone = zoneOf(o.Zone)
+		op.State.Zone = zoneOf(o.AvailabilityZone)
 	}
 	if len(op.Params.Networks) == 0 {
 		return steps.Go("volumes"), nil

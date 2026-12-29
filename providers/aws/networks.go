@@ -3,10 +3,12 @@ package aws
 import (
 	"context"
 	"net/netip"
-	"net/url"
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -71,13 +73,12 @@ var createNetwork = flow("network", map[string]action[contract.CreateNetworkPara
 				})
 			},
 			Create: func(ctx context.Context) (*contract.Resource, error) {
-				p := url.Values{"CidrBlock": {op.Params.Range}}
-				tag(p, "vpc", op.Params.Name, op.Labels(networkRole, op.Params.Labels), true)
-				var made struct {
-					VPC aws.VPC `xml:"vpc"`
+				made, err := aws.Ask(ctx, r.API.CreateVpc, &ec2.CreateVpcInput{CidrBlock: &op.Params.Range,
+					TagSpecifications: tagged(types.ResourceTypeVpc, op.Params.Name, op.Labels(networkRole, op.Params.Labels), true)})
+				if err != nil || made.Vpc == nil {
+					return nil, unsaid(err)
 				}
-				err := r.Do(ctx, "CreateVpc", p, &made)
-				return &contract.Resource{Ref: contract.Ref{ID: made.VPC.ID, Location: r.Name}, Name: op.Params.Name}, err
+				return fresh(made.Vpc.VpcId, r, op.Params.Name)
 			}})
 		if wait != nil || err != nil {
 			return steps.OrWait(wait), err
@@ -93,13 +94,12 @@ var createNetwork = flow("network", map[string]action[contract.CreateNetworkPara
 				})
 			},
 			Create: func(ctx context.Context) (*contract.Resource, error) {
-				p := url.Values{}
-				tag(p, "internet-gateway", op.Params.Name, op.Labels(gatewayRole, op.Params.Labels), true)
-				var made struct {
-					Gateway aws.Gateway `xml:"internetGateway"`
+				made, err := aws.Ask(ctx, r.API.CreateInternetGateway, &ec2.CreateInternetGatewayInput{
+					TagSpecifications: tagged(types.ResourceTypeInternetGateway, op.Params.Name, op.Labels(gatewayRole, op.Params.Labels), true)})
+				if err != nil || made.InternetGateway == nil {
+					return nil, unsaid(err)
 				}
-				err := r.Do(ctx, "CreateInternetGateway", p, &made)
-				return &contract.Resource{Ref: contract.Ref{ID: made.Gateway.ID, Location: r.Name}, Name: op.Params.Name}, err
+				return fresh(made.InternetGateway.InternetGatewayId, r, op.Params.Name)
 			}})
 		if wait != nil || err != nil {
 			return steps.OrWait(wait), err
@@ -109,7 +109,7 @@ var createNetwork = flow("network", map[string]action[contract.CreateNetworkPara
 	"join": func(ctx context.Context, a account, op *wiring) (steps.Next, error) {
 		network, gateway := op.Resource(contract.TypeNetwork, networkRole), op.Resource(contract.TypeGateway, gatewayRole)
 		r := a.in(network.Location)
-		err := r.Do(ctx, "AttachInternetGateway", url.Values{"InternetGatewayId": {gateway.ID}, "VpcId": {network.ID}}, nil)
+		err := aws.Tell(ctx, r.API.AttachInternetGateway, &ec2.AttachInternetGatewayInput{InternetGatewayId: &gateway.ID, VpcId: &network.ID})
 		return early(op, steps.Go("route"), already(err, "Resource.AlreadyAssociated"), network, gateway)
 	},
 	"route": func(ctx context.Context, a account, op *wiring) (steps.Next, error) {
@@ -117,7 +117,7 @@ var createNetwork = flow("network", map[string]action[contract.CreateNetworkPara
 		r := a.in(network.Location)
 		table, err := aws.Only(r.RouteTables(ctx, inNetwork(network.ID), aws.Where("association.main", "true")))
 		if err == nil {
-			err = r.Do(ctx, "CreateRoute", url.Values{"RouteTableId": {table.ID}, "DestinationCidrBlock": {anywhere}, "GatewayId": {gateway.ID}}, nil)
+			err = aws.Tell(ctx, r.API.CreateRoute, &ec2.CreateRouteInput{RouteTableId: &table.ID, DestinationCidrBlock: new(anywhere), GatewayId: &gateway.ID})
 		}
 		return early(op, steps.Go("subnet"), already(err, "RouteAlreadyExists"), network, gateway)
 	},
@@ -203,13 +203,12 @@ func makeSubnet[P, S any](ctx context.Context, a account, op *steps.Op[P, S], ne
 			return resource(contract.TypeSubnet, found[0].ID, r.Name, found[0].Tags, time.Time{}), nil
 		},
 		Create: func(ctx context.Context) (*contract.Resource, error) {
-			p := url.Values{"VpcId": {network.ID}, "CidrBlock": {one.Range}, "AvailabilityZone": {zone}}
-			tag(p, "subnet", name, op.Labels(role, more), true)
-			var made struct {
-				Subnet aws.Subnet `xml:"subnet"`
+			made, err := aws.Ask(ctx, r.API.CreateSubnet, &ec2.CreateSubnetInput{VpcId: &network.ID, CidrBlock: &one.Range, AvailabilityZone: &zone,
+				TagSpecifications: tagged(types.ResourceTypeSubnet, name, op.Labels(role, more), true)})
+			if err != nil || made.Subnet == nil {
+				return nil, unsaid(err)
 			}
-			err := r.Do(ctx, "CreateSubnet", p, &made)
-			return &contract.Resource{Ref: contract.Ref{ID: made.Subnet.ID, Location: r.Name}, Name: name}, err
+			return fresh(made.Subnet.SubnetId, r, name)
 		}})
 	return wait, err
 }
@@ -343,7 +342,7 @@ func emptyNetwork(ctx context.Context, r aws.EC2Region, v aws.VPC) error {
 		return err
 	}
 	if len(subnets) > 0 {
-		return r.Do(ctx, "DeleteSubnet", url.Values{"SubnetId": {subnets[0].ID}}, nil)
+		return dropSubnet(ctx, r, subnets[0].ID)
 	}
 	gateways, err := r.Gateways(ctx, aws.Where("attachment.vpc-id", v.ID))
 	if err != nil {
@@ -354,17 +353,17 @@ func emptyNetwork(ctx context.Context, r aws.EC2Region, v aws.VPC) error {
 			return err
 		}
 	}
-	return r.Do(ctx, "DeleteVpc", url.Values{"VpcId": {v.ID}}, nil)
+	return dropVPC(ctx, r, v.ID)
 }
 
 func dropGateway(ctx context.Context, r aws.EC2Region, g aws.Gateway) error {
 	for _, network := range g.Networks {
-		err := r.Do(ctx, "DetachInternetGateway", url.Values{"InternetGatewayId": {g.ID}, "VpcId": {network}}, nil)
+		err := aws.Tell(ctx, r.API.DetachInternetGateway, &ec2.DetachInternetGatewayInput{InternetGatewayId: &g.ID, VpcId: &network})
 		if err = already(err, "Gateway.NotAttached"); err != nil {
 			return err
 		}
 	}
-	return module.Gone(r.Do(ctx, "DeleteInternetGateway", url.Values{"InternetGatewayId": {g.ID}}, nil))
+	return module.Gone(aws.Tell(ctx, r.API.DeleteInternetGateway, &ec2.DeleteInternetGatewayInput{InternetGatewayId: &g.ID}))
 }
 
 var addSubnet = flow("do", map[string]action[contract.ChangeSubnetParams, none]{
@@ -419,7 +418,7 @@ var deleteSubnet = flow("do", map[string]action[contract.ChangeSubnetParams, non
 		if len(servers) > 0 {
 			return steps.Next{}, protocol.Errorf(protocol.Conflict, "%s still has %s in this subnet.", v.Tags.Map()[nameTag], count(len(servers)))
 		}
-		err = busy(r.Do(ctx, "DeleteSubnet", url.Values{"SubnetId": {found[0].ID}}, nil))
+		err = busy(dropSubnet(ctx, r, found[0].ID))
 		return waiting("Deleting the subnet", "The subnet was not deleted in time."), err
 	},
 })

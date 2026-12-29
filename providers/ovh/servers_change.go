@@ -12,8 +12,6 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-var reboot = map[string]any{"reboot": map[string]string{"type": "SOFT"}}
-
 type askedState struct {
 	Region string `json:"region,omitempty"`
 	After  int64  `json:"after,omitempty"`
@@ -65,14 +63,14 @@ var power = change(func(p contract.PowerParams) contract.Ref { return p.Ref },
 		switch p.To {
 		case "on":
 			if off {
-				return s.Act(ctx, region, id, map[string]any{"os-start": nil}, nil)
+				return s.Start(ctx, region, id)
 			}
 		case "off":
 			if !off {
-				return s.Act(ctx, region, id, map[string]any{"os-stop": nil}, nil)
+				return s.Stop(ctx, region, id)
 			}
 		case "reboot":
-			return s.Act(ctx, region, id, reboot, nil)
+			return s.Reboot(ctx, region, id)
 		default:
 			return protocol.Invalid("to", "A server can be turned on, off or rebooted.")
 		}
@@ -102,7 +100,7 @@ var enterRescue = change(func(p contract.RefParams) contract.Ref { return p.Ref 
 		if image == nil {
 			return protocol.Errorf(protocol.NotSupported, "OVHcloud publishes no Debian image in %s, so this server cannot be rescued from here.", region)
 		}
-		return s.Act(ctx, region, id, map[string]any{"rescue": map[string]string{"rescue_image_ref": image.ID}}, nil)
+		return s.Rescue(ctx, region, id, image.ID)
 	},
 	func(o openstack.Server, _ contract.RefParams) bool { return o.Status == "RESCUE" }, "Starting the rescue system",
 	func(ctx context.Context, s *openstack.Session, region string, _ openstack.Server) (any, error) {
@@ -118,7 +116,7 @@ var leaveRescue = change(func(p contract.RefParams) contract.Ref { return p.Ref 
 		if o.Status != "RESCUE" {
 			return nil
 		}
-		return s.Act(ctx, region, id, map[string]any{"unrescue": nil}, nil)
+		return s.Unrescue(ctx, region, id)
 	},
 	func(o openstack.Server, _ contract.RefParams) bool { return o.Status == "ACTIVE" }, "Starting the server's own system",
 	func(context.Context, *openstack.Session, string, openstack.Server) (any, error) { return nil, nil })
@@ -156,9 +154,6 @@ func consoleURL(ctx context.Context, c *protocol.Connection, p contract.RefParam
 	if region == "" {
 		return contract.ConsoleURL{}, missing("server")
 	}
-	var out struct {
-		Console contract.ConsoleURL `json:"console"`
-	}
-	err = s.Act(ctx, region, o.ID, map[string]any{"os-getVNCConsole": map[string]string{"type": "novnc"}}, &out)
-	return out.Console, err
+	address, err := s.ConsoleURL(ctx, region, o.ID)
+	return contract.ConsoleURL{URL: address}, err
 }

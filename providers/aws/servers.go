@@ -6,11 +6,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -120,12 +121,12 @@ func zonesWith(ctx context.Context, r aws.EC2Region, machine, zone string) ([]st
 
 func chooseImage(ctx context.Context, r aws.EC2Region, op *creation) error {
 	p := &op.Params
-	types, err := r.InstanceTypes(ctx, aws.Where("instance-type", p.Machine))
+	sizes, err := r.InstanceTypes(ctx, aws.Where("instance-type", p.Machine))
 	if err != nil {
 		return err
 	}
 	arch := "x86_64"
-	if len(types) > 0 && slices.Contains(types[0].Archs, "arm64") {
+	if len(sizes) > 0 && slices.Contains(sizes[0].Archs, "arm64") {
 		arch = "arm64"
 	}
 	image, err := findImage(ctx, r, p.Image, arch)
@@ -133,10 +134,8 @@ func chooseImage(ctx context.Context, r aws.EC2Region, op *creation) error {
 		return err
 	}
 	op.State.Image, op.State.Root = image.ID, image.Root
-	for _, d := range image.Disks {
-		if p.DiskGb != 0 && d.Device == image.Root && d.Size > p.DiskGb {
-			return protocol.Invalid("diskGb", "The disk needs at least %d GB.", d.Size)
-		}
+	if p.DiskGb != 0 && image.Disk > p.DiskGb {
+		return protocol.Invalid("diskGb", "The disk needs at least %d GB.", image.Disk)
 	}
 	return nil
 }
@@ -254,11 +253,12 @@ func makeAddress(ctx context.Context, a account, op *creation) (steps.Next, erro
 			return findOne(ctx, "", mine(op, addressRole), r.Addresses, addressResource(r.Name))
 		},
 		Create: func(ctx context.Context) (*contract.Resource, error) {
-			p := url.Values{"Domain": {"vpc"}}
-			tag(p, "elastic-ip", op.Params.Name, op.Labels(addressRole, op.Params.Labels), true)
-			var made aws.Address
-			err := r.Do(ctx, "AllocateAddress", p, &made)
-			return &contract.Resource{Ref: contract.Ref{ID: made.ID, Location: r.Name}, Name: op.Params.Name}, err
+			made, err := aws.Ask(ctx, r.API.AllocateAddress, &ec2.AllocateAddressInput{Domain: types.DomainTypeVpc,
+				TagSpecifications: tagged(types.ResourceTypeElasticIp, op.Params.Name, op.Labels(addressRole, op.Params.Labels), true)})
+			if err != nil {
+				return nil, err
+			}
+			return fresh(made.AllocationId, r, op.Params.Name)
 		}})
 	if wait != nil || err != nil {
 		return steps.OrWait(wait), err
@@ -289,17 +289,11 @@ func makeServer(ctx context.Context, a account, op *creation) (steps.Next, error
 			if err != nil {
 				return nil, err
 			}
-			var made struct {
-				Instances []aws.Instance `xml:"instancesSet>item"`
+			made, err := aws.Ask(ctx, r.API.RunInstances, p)
+			if err != nil || len(made.Instances) == 0 {
+				return nil, unsaid(err)
 			}
-			if err := r.Do(ctx, "RunInstances", p, &made); err != nil {
-				return nil, err
-			}
-			if len(made.Instances) == 0 {
-				return nil, protocol.Errorf(protocol.Unavailable, "AWS did not say which server it made.")
-			}
-			one := made.Instances[0]
-			return &contract.Resource{Ref: contract.Ref{ID: one.ID, Location: r.Name}, Name: op.Params.Name}, nil
+			return fresh(made.Instances[0].InstanceId, r, op.Params.Name)
 		}})
 	// The key, the firewall and the subnet may be seconds old, and the part of
 	// AWS that makes servers may not know them yet.
@@ -313,7 +307,7 @@ func makeServer(ctx context.Context, a account, op *creation) (steps.Next, error
 }
 
 // order is what AWS is asked for.
-func order(op *creation) (url.Values, error) {
+func order(op *creation) (*ec2.RunInstancesInput, error) {
 	st := &op.State
 	script, err := userData(&op.Params)
 	if err != nil {
@@ -323,34 +317,32 @@ func order(op *creation) (url.Values, error) {
 	if disk == 0 {
 		disk = defaultDisk
 	}
-	p := url.Values{"ImageId": {st.Image}, "InstanceType": {op.Params.Machine}, "MinCount": {"1"}, "MaxCount": {"1"}, "ClientToken": {token(op, mainRole)},
-		"Placement.AvailabilityZone":          {st.Zone},
-		"BlockDeviceMapping.1.DeviceName":     {st.Root},
-		"BlockDeviceMapping.1.Ebs.VolumeSize": {strconv.Itoa(disk)}, "BlockDeviceMapping.1.Ebs.VolumeType": {"gp3"}, "BlockDeviceMapping.1.Ebs.DeleteOnTermination": {"true"},
-		// The first script holds secrets and can be read for as long as the
-		// server lives. This keeps the containers on it from reading it.
-		// Programs of the server itself still can.
-		"MetadataOptions.HttpTokens": {"required"}, "MetadataOptions.HttpPutResponseHopLimit": {"1"}}
-	if script != "" {
-		p.Set("UserData", base64.StdEncoding.EncodeToString([]byte(script)))
-	}
-	for _, k := range op.Params.SSHKeys {
-		p.Set("KeyName", k.Name)
-	}
 	groups := []string{}
 	for _, f := range op.Params.Firewalls {
 		_, id := module.Split(f)
 		groups = append(groups, id)
 	}
-	p.Set("NetworkInterface.1.DeviceIndex", "0")
-	p.Set("NetworkInterface.1.SubnetId", st.Subnet)
-	p.Set("NetworkInterface.1.AssociatePublicIpAddress", strconv.FormatBool(op.Params.PublicAddress != contract.NoAddress))
-	aws.List(p, "NetworkInterface.1.SecurityGroupId", groups...)
 	l := op.Labels(mainRole, op.Params.Labels)
 	if op.Params.PublicAddress == contract.NoAddress {
 		l[hiddenTag] = "true"
 	}
-	tag(p, "instance", op.Params.Name, l, false)
+	p := &ec2.RunInstancesInput{ImageId: &st.Image, InstanceType: types.InstanceType(op.Params.Machine), MinCount: new(int32(1)), MaxCount: new(int32(1)),
+		ClientToken: new(token(op, mainRole)), Placement: &types.Placement{AvailabilityZone: &st.Zone},
+		BlockDeviceMappings: []types.BlockDeviceMapping{{DeviceName: &st.Root,
+			Ebs: &types.EbsBlockDevice{VolumeSize: new(int32(disk)), VolumeType: types.VolumeTypeGp3, DeleteOnTermination: new(true)}}},
+		// The first script holds secrets and can be read for as long as the
+		// server lives. This keeps the containers on it from reading it.
+		// Programs of the server itself still can.
+		MetadataOptions: &types.InstanceMetadataOptionsRequest{HttpTokens: types.HttpTokensStateRequired, HttpPutResponseHopLimit: new(int32(1))},
+		NetworkInterfaces: []types.InstanceNetworkInterfaceSpecification{{DeviceIndex: new(int32(0)), SubnetId: &st.Subnet, Groups: groups,
+			AssociatePublicIpAddress: new(op.Params.PublicAddress != contract.NoAddress)}},
+		TagSpecifications: tagged(types.ResourceTypeInstance, op.Params.Name, l, false)}
+	if script != "" {
+		p.UserData = new(base64.StdEncoding.EncodeToString([]byte(script)))
+	}
+	for _, k := range op.Params.SSHKeys {
+		p.KeyName = &k.Name
+	}
 	return p, nil
 }
 
@@ -364,18 +356,15 @@ func theServer(op *creation) *contract.Resource { return op.Resource(contract.Ty
 // a server first and says that there is no room, or no right to its disk,
 // only afterwards. A server AWS does not show is not one that ended.
 func ended(ctx context.Context, r aws.EC2Region, id, region string) error {
-	var gone struct {
-		State  string `xml:"reservationSet>item>instancesSet>item>instanceState>name"`
-		Reason string `xml:"reservationSet>item>instancesSet>item>stateReason>code"`
-	}
-	err := r.Do(ctx, "DescribeInstances", url.Values{"Filter.1.Name": {"instance-id"}, "Filter.1.Value.1": {id}}, &gone)
-	if err != nil || gone.State != "terminated" && gone.State != "shutting-down" {
+	found, err := r.Ended(ctx, aws.Where("instance-id", id))
+	if err != nil || len(found) == 0 || found[0].State != "terminated" && found[0].State != "shutting-down" {
 		return err
 	}
-	if strings.Contains(gone.Reason, "InsufficientInstanceCapacity") {
-		return protocol.Errorf(protocol.Capacity, "AWS has no room for this machine in %s right now.", region).From(gone.Reason, "")
+	cause := found[0].Cause
+	if strings.Contains(cause, "InsufficientInstanceCapacity") {
+		return protocol.Errorf(protocol.Capacity, "AWS has no room for this machine in %s right now.", region).From(cause, "")
 	}
-	return protocol.Errorf(protocol.InvalidRequest, "AWS ended the server right after it was made.").From(gone.Reason, "")
+	return protocol.Errorf(protocol.InvalidRequest, "AWS ended the server right after it was made.").From(cause, "")
 }
 
 func waitRunning(ctx context.Context, a account, op *creation) (steps.Next, error) {

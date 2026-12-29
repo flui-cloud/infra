@@ -1,10 +1,14 @@
 package conformance
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand/v2"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -296,4 +300,26 @@ func noise(n int) string {
 		b[i] = byte('!' + rand.IntN(90))
 	}
 	return string(b)
+}
+
+// TestAWSGoneMidway deletes a server that goes away after it was found and
+// before the module reads whose it is.
+func TestAWSGoneMidway(t *testing.T) {
+	t.Parallel()
+	cloud := fakeaws.New()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if q, _ := url.QueryUnescape(string(body)); strings.Contains(q, "Name=instance-id") && strings.Contains(q, "tag:"+contract.LabelInstallation) {
+			cloud.Vanish("instance")
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		cloud.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
+	cloud.SetFaults(quickAWS)
+	s := Subject{Path: build(t, "flui-provider-aws", hastyAWS), world: awsWorld{cloud}, connection: &protocol.Connection{ID: "c",
+		Secrets: map[string]string{"secretAccessKey": fakeaws.Secret}, Settings: map[string]string{"accessKeyId": fakeaws.KeyID, "address": server.URL}}}
+	c := &awsCase{Subject: s, t: t, cloud: cloud, p: s.start(t)}
+	made := c.must("servers.create", plain, nil)
+	c.must("resources.delete", contract.DeleteResourcesParams{Resources: made.Resources}, nil)
 }

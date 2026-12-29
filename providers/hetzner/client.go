@@ -20,6 +20,28 @@ import (
 
 const pageSize = 50
 
+// wordless is a refusal that carries nothing to read, as a gateway in front of
+// Hetzner sends. The library would drop its status.
+type wordless struct {
+	status int
+	head   http.Header
+}
+
+func (w *wordless) Error() string { return "status " + strconv.Itoa(w.status) }
+
+type listening struct{}
+
+func (listening) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil || res.StatusCode < 400 || strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		return res, err
+	}
+	_ = res.Body.Close()
+	return nil, &wordless{res.StatusCode, res.Header}
+}
+
+var web = &http.Client{Timeout: rest.Web.Timeout, CheckRedirect: rest.Web.CheckRedirect, Transport: listening{}}
+
 // open never lets the library repeat a call: whether to send one again is
 // decided by who knows what the first one may have made.
 func open(c *protocol.Connection) (*hcloud.Client, error) {
@@ -37,7 +59,7 @@ func open(c *protocol.Connection) (*hcloud.Client, error) {
 	if !rest.Private(address) {
 		return nil, protocol.Invalid("address", "The address of Hetzner has to start with https.")
 	}
-	return hcloud.NewClient(hcloud.WithToken(token), hcloud.WithEndpoint(address), hcloud.WithHTTPClient(rest.Web),
+	return hcloud.NewClient(hcloud.WithToken(token), hcloud.WithEndpoint(address), hcloud.WithHTTPClient(web),
 		hcloud.WithRetryOpts(hcloud.RetryOpts{MaxRetries: 0})), nil
 }
 
@@ -116,24 +138,34 @@ func place(l *hcloud.Location) string {
 	return l.Name
 }
 
+// unsaid is a failure Hetzner did not put in its own words.
+func unsaid(err error) error {
+	if errors.Is(err, hcloud.ErrStatusCode) {
+		return protocol.Errorf(protocol.Unavailable, "Hetzner had a problem.").From("", err.Error())
+	}
+	var sent *url.Error
+	if errors.As(err, &sent) {
+		return rest.Unreached(err)
+	}
+	return protocol.Errorf(protocol.Unavailable, "Hetzner's answer could not be read.")
+}
+
 func refusal(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	var said hcloud.Error
-	if !errors.As(err, &said) {
-		if errors.Is(err, hcloud.ErrStatusCode) {
-			return protocol.Errorf(protocol.Unavailable, "Hetzner had a problem.").From("", err.Error())
-		}
-		var sent *url.Error
-		if errors.As(err, &sent) {
-			return rest.Unreached(err)
-		}
-		return protocol.Errorf(protocol.Unavailable, "Hetzner's answer could not be read.")
-	}
 	status, head := 0, http.Header{}
-	if r := said.Response(); r != nil && r.Response != nil {
-		status, head = r.StatusCode, r.Header
+	var said hcloud.Error
+	var mute *wordless
+	switch {
+	case errors.As(err, &said):
+		if r := said.Response(); r != nil && r.Response != nil {
+			status, head = r.StatusCode, r.Header
+		}
+	case errors.As(err, &mute):
+		status, head = mute.status, mute.head
+	default:
+		return unsaid(err)
 	}
 	code, message := string(said.Code), rest.Short(said.Message)
 	var e *protocol.Error

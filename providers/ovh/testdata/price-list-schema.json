@@ -1,0 +1,508 @@
+{
+  "apis": [
+    {
+      "operations": [
+        {
+          "httpMethod": "GET",
+          "responseType": "order.catalog.public.Catalog"
+        }
+      ],
+      "path": "/order/catalog/public/cloud"
+    }
+  ],
+  "models": {
+    "order.catalog.public.Catalog": {
+      "properties": {
+        "addons": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Plan[]"
+        },
+        "catalogId": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "locale": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Locale"
+        },
+        "planFamilies": {
+          "canBeNull": false,
+          "type": "order.catalog.public.PlanFamily[]"
+        },
+        "plans": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Plan[]"
+        },
+        "products": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Product[]"
+        }
+      }
+    },
+    "order.catalog.public.Configuration": {
+      "properties": {
+        "isCustom": {
+          "canBeNull": false,
+          "type": "boolean"
+        },
+        "isMandatory": {
+          "canBeNull": false,
+          "type": "boolean"
+        },
+        "name": {
+          "canBeNull": false,
+          "type": "string"
+        },
+        "values": {
+          "canBeNull": true,
+          "type": "string[]"
+        }
+      }
+    },
+    "order.catalog.public.Locale": {
+      "properties": {
+        "currencyCode": {
+          "canBeNull": false,
+          "type": "order.CurrencyCodeEnum"
+        },
+        "subsidiary": {
+          "canBeNull": false,
+          "type": "nichandle.OvhSubsidiaryEnum"
+        },
+        "taxRate": {
+          "canBeNull": false,
+          "type": "double"
+        }
+      }
+    },
+    "order.catalog.public.Plan": {
+      "properties": {
+        "addonFamilies": {
+          "canBeNull": false,
+          "type": "order.catalog.public.AddonFamily[]"
+        },
+        "blobs": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlob"
+        },
+        "configurations": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Configuration[]"
+        },
+        "consumptionConfiguration": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ConsumptionConfiguration"
+        },
+        "family": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "invoiceName": {
+          "canBeNull": false,
+          "type": "string"
+        },
+        "planCode": {
+          "canBeNull": false,
+          "type": "string"
+        },
+        "pricingType": {
+          "canBeNull": false,
+          "type": "order.cart.GenericProductPricingTypeEnum"
+        },
+        "pricings": {
+          "canBeNull": false,
+          "type": "order.catalog.public.Pricing[]"
+        },
+        "product": {
+          "canBeNull": false,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.Pricing": {
+      "properties": {
+        "capacities": {
+          "canBeNull": false,
+          "type": "order.cart.GenericProductPricingCapacitiesEnum[]"
+        },
+        "commitment": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "description": {
+          "canBeNull": false,
+          "type": "string"
+        },
+        "engagementConfiguration": {
+          "canBeNull": true,
+          "type": "order.catalog.public.EngagementConfiguration"
+        },
+        "interval": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "intervalUnit": {
+          "canBeNull": false,
+          "type": "order.cart.DurationUnitEnum"
+        },
+        "mode": {
+          "canBeNull": false,
+          "type": "string"
+        },
+        "mustBeCompleted": {
+          "canBeNull": false,
+          "type": "boolean"
+        },
+        "phase": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "price": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "promotions": {
+          "canBeNull": true,
+          "type": "order.catalog.public.Promotion[]"
+        },
+        "quantity": {
+          "canBeNull": false,
+          "type": "order.catalog.public.PricingMinMax"
+        },
+        "repeat": {
+          "canBeNull": false,
+          "type": "order.catalog.public.PricingMinMax"
+        },
+        "strategy": {
+          "canBeNull": false,
+          "type": "order.cart.GenericProductPricingStrategyEnum"
+        },
+        "tax": {
+          "canBeNull": false,
+          "type": "long"
+        },
+        "type": {
+          "canBeNull": false,
+          "type": "order.cart.GenericProductPricingTypeEnum"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlob": {
+      "properties": {
+        "commercial": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobCommercial"
+        },
+        "marketing": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobMarketing"
+        },
+        "meta": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobMeta"
+        },
+        "tags": {
+          "canBeNull": true,
+          "type": "string[]"
+        },
+        "technical": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnical"
+        },
+        "value": {
+          "canBeNull": true,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobCommercial": {
+      "properties": {
+        "brick": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "brickSubtype": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "connection": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobConnection"
+        },
+        "features": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobCommercialFeatures[]"
+        },
+        "line": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "name": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "price": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobCommercialPrice"
+        },
+        "range": {
+          "canBeNull": true,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnical": {
+      "properties": {
+        "bandwidth": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalNetwork"
+        },
+        "connection": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobConnection"
+        },
+        "connectionPerSeconds": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalPerSeconds"
+        },
+        "cpu": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalCPU"
+        },
+        "datacenter": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalDatacenter"
+        },
+        "ephemeralLocalStorage": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalEphemeralStorage"
+        },
+        "gpu": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalGPU"
+        },
+        "license": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalLicense"
+        },
+        "memory": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalMemory"
+        },
+        "name": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "nodes": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalNodes"
+        },
+        "nvme": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalNvme"
+        },
+        "os": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalOS"
+        },
+        "provider": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalProvider"
+        },
+        "requestPerSeconds": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalPerSeconds"
+        },
+        "server": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalServer"
+        },
+        "storage": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalStorage"
+        },
+        "throughput": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalThroughput"
+        },
+        "virtualization": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalVirtualization"
+        },
+        "volume": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalVolume"
+        },
+        "vrack": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalNetwork"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnicalCPU": {
+      "properties": {
+        "boost": {
+          "canBeNull": true,
+          "type": "double"
+        },
+        "brand": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "cores": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "customizable": {
+          "canBeNull": true,
+          "type": "boolean"
+        },
+        "frequency": {
+          "canBeNull": true,
+          "type": "double"
+        },
+        "maxFrequency": {
+          "canBeNull": true,
+          "type": "double"
+        },
+        "model": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "number": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "score": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "threads": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "type": {
+          "canBeNull": true,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnicalDisk": {
+      "properties": {
+        "capacity": {
+          "canBeNull": false,
+          "type": "double"
+        },
+        "interface": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "iops": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "maximumCapacity": {
+          "canBeNull": false,
+          "type": "double"
+        },
+        "number": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "sizeUnit": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "specs": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "technology": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "usage": {
+          "canBeNull": true,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnicalGPU": {
+      "properties": {
+        "brand": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "memory": {
+          "canBeNull": false,
+          "type": "order.catalog.public.ProductBlobTechnicalMemory"
+        },
+        "model": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "number": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "performance": {
+          "canBeNull": true,
+          "type": "double"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnicalMemory": {
+      "properties": {
+        "customizable": {
+          "canBeNull": true,
+          "type": "boolean"
+        },
+        "ecc": {
+          "canBeNull": true,
+          "type": "boolean"
+        },
+        "frequency": {
+          "canBeNull": true,
+          "type": "long"
+        },
+        "interface": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "ramType": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "size": {
+          "canBeNull": false,
+          "type": "double"
+        },
+        "sizeUnit": {
+          "canBeNull": true,
+          "type": "string"
+        }
+      }
+    },
+    "order.catalog.public.ProductBlobTechnicalStorage": {
+      "properties": {
+        "disks": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalDisk[]"
+        },
+        "hotSwap": {
+          "canBeNull": true,
+          "type": "boolean"
+        },
+        "raid": {
+          "canBeNull": true,
+          "type": "string"
+        },
+        "raidDetails": {
+          "canBeNull": true,
+          "type": "order.catalog.public.ProductBlobTechnicalRaid"
+        }
+      }
+    }
+  },
+  "source": "https://eu.api.ovh.com/v1/order.json"
+}

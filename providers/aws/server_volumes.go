@@ -2,8 +2,9 @@ package aws
 
 import (
 	"context"
-	"net/url"
-	"strconv"
+
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
@@ -22,11 +23,12 @@ func makeVolume(ctx context.Context, a account, op *creation) (steps.Next, error
 			return findOne(ctx, v.Name, mine(op, v.Role), r.Volumes, func(v aws.Volume) *contract.Resource { return volumeResource(v, r.Name) })
 		},
 		Create: func(ctx context.Context) (*contract.Resource, error) {
-			p := url.Values{"AvailabilityZone": {st.Zone}, "Size": {strconv.Itoa(v.SizeGb)}, "VolumeType": {"gp3"}, "ClientToken": {token(op, v.Role)}}
-			tag(p, "volume", v.Name, op.Labels(v.Role, v.Labels), false)
-			var made aws.Volume
-			err := r.Do(ctx, "CreateVolume", p, &made)
-			return &contract.Resource{Ref: contract.Ref{ID: made.ID, Location: r.Name}, Name: v.Name}, err
+			made, err := aws.Ask(ctx, r.API.CreateVolume, &ec2.CreateVolumeInput{AvailabilityZone: &st.Zone, Size: new(int32(v.SizeGb)), VolumeType: types.VolumeTypeGp3,
+				ClientToken: new(token(op, v.Role)), TagSpecifications: tagged(types.ResourceTypeVolume, v.Name, op.Labels(v.Role, v.Labels), false)})
+			if err != nil {
+				return nil, err
+			}
+			return fresh(made.VolumeId, r, v.Name)
 		}})
 	if wait != nil || err != nil {
 		return steps.OrWait(wait), err
@@ -62,7 +64,7 @@ func waitVolume(ctx context.Context, a account, op *creation) (steps.Next, error
 // volume that is already joining.
 func attachVolume(ctx context.Context, a account, op *creation) (steps.Next, error) {
 	server, made := theServer(op), op.Resource(contract.TypeVolume, op.Params.Volumes[op.State.Volume].Role)
-	err := a.in(op.State.Region).Do(ctx, "AttachVolume", url.Values{"VolumeId": {made.ID}, "InstanceId": {server.ID},
-		"Device": {"/dev/sd" + string(letters[op.State.Volume])}}, nil)
+	err := aws.Tell(ctx, a.in(op.State.Region).API.AttachVolume, &ec2.AttachVolumeInput{VolumeId: &made.ID, InstanceId: &server.ID,
+		Device: new("/dev/sd" + string(letters[op.State.Volume]))})
 	return early(op, steps.Go("volume-ready"), already(err, "VolumeInUse"), server, made)
 }

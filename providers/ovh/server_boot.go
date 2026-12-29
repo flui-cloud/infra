@@ -68,7 +68,7 @@ func join(ctx context.Context, s *openstack.Session, attempt int, after *int64, 
 	if err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(there, func(i openstack.Interface) bool { return i.NetworkID == network }) {
+	if slices.ContainsFunc(there, func(i openstack.Interface) bool { return i.NetID == network }) {
 		*after = 0
 		return nil, nil
 	}
@@ -107,9 +107,11 @@ func noteRestart(ctx context.Context, s *openstack.Session, op *creation) (steps
 	if o == nil {
 		return steps.Wait(pace, patient, "Waiting for the server", nil), nil
 	}
-	op.State.Seen = o.Updated
+	op.State.Seen = seen(o)
 	return steps.Go("restart"), nil
 }
+
+func seen(o *openstack.Server) string { return o.Updated.Format(time.RFC3339Nano) }
 
 func restart(ctx context.Context, s *openstack.Session, op *creation) (steps.Next, error) {
 	if op.Attempt > 1 {
@@ -117,12 +119,12 @@ func restart(ctx context.Context, s *openstack.Session, op *creation) (steps.Nex
 		if err != nil {
 			return steps.Next{}, err
 		}
-		if o != nil && (o.Updated != op.State.Seen || o.Status != "ACTIVE") {
+		if o != nil && (seen(o) != op.State.Seen || o.Status != "ACTIVE") {
 			op.State.After = time.Now().Add(calm).UnixMilli()
 			return steps.Go("back"), nil
 		}
 	}
-	if err := s.Act(ctx, op.State.Region, op.Resource(contract.TypeServer, mainRole).ID, reboot, nil); err != nil {
+	if err := s.Reboot(ctx, op.State.Region, op.Resource(contract.TypeServer, mainRole).ID); err != nil {
 		return steps.Next{}, err
 	}
 	op.State.After = time.Now().Add(calm).UnixMilli()
