@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds the simulated providers and their modules into the folder given. The
+# OVHcloud and AWS modules made here wait milliseconds where the real ones wait
+# seconds.
+set -eu
+out=${1:?usage: build-fake.sh <folder>}
+cd "$(dirname "$0")/.."
+mkdir -p "$out"
+CGO_ENABLED=0 go build -o "$out/" ./cmd/fakecloud ./cmd/fakeopenstack ./cmd/fakeaws ./cmd/fakehetzner ./cmd/flui-provider-fake ./cmd/flui-provider-hetzner
+ovh=github.com/flui-cloud/infra/providers/ovh
+CGO_ENABLED=0 go build -o "$out/flui-provider-ovh-hurried" -ldflags "-X $ovh.paceText=10ms -X $ovh.settleText=400ms \
+  -X $ovh.bootText=200ms -X $ovh.crashText=60ms -X $ovh.calmText=10ms" ./cmd/flui-provider-ovh
+aws=github.com/flui-cloud/infra/providers/aws
+CGO_ENABLED=0 go build -o "$out/flui-provider-aws-hurried" -ldflags "-X $aws.paceText=10ms -X $aws.settleText=400ms -X $aws.trustText=20ms" ./cmd/flui-provider-aws
