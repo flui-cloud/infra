@@ -28,6 +28,7 @@ type Client struct {
 }
 
 // Service is where a call goes. Global services are signed for one region.
+// Version is the one of its API, or of JSON for the services that speak it.
 type Service struct{ Name, Region, Version string }
 
 func EC2(region string) Service { return Service{"ec2", region, "2016-11-15"} }
@@ -38,7 +39,9 @@ const global = "us-east-1"
 var (
 	STS     = Service{"sts", global, "2011-06-15"}
 	IAM     = Service{"iam", global, "2010-05-08"}
-	Pricing = Service{"pricing", global, ""}
+	Pricing = Service{"pricing", global, "1.1"}
+	// FreeTier only answers here, for every region.
+	FreeTier = Service{"freetier", global, "1.0"}
 )
 
 func (c Client) endpoint(s Service) string {
@@ -47,6 +50,8 @@ func (c Client) endpoint(s Service) string {
 		return c.Address + "/"
 	case s.Name == "iam":
 		return "https://iam.amazonaws.com/"
+	case s.Name == "freetier":
+		return "https://freetier." + s.Region + ".api.aws/"
 	case s.Name == "pricing":
 		return "https://api.pricing." + s.Region + ".amazonaws.com/"
 	}
@@ -79,7 +84,7 @@ func (c Client) JSON(ctx context.Context, s Service, target string, body, out an
 	if err != nil {
 		return err
 	}
-	raw, err := c.send(ctx, s, map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": target}, b, target)
+	raw, err := c.send(ctx, s, map[string]string{"Content-Type": "application/x-amz-json-" + s.Version, "X-Amz-Target": target}, b, target)
 	if err != nil {
 		return err
 	}

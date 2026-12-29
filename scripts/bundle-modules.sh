@@ -19,5 +19,6 @@ for file in "$packed"/*-linux-*.gz; do
   gunzip -c "$file" > "$home/$name"
   chmod 755 "$home/$name"
   cp "$packed/descriptor.json" "$home/descriptor.json"
-  chmod 644 "$home/descriptor.json"
+  cp "$packed/THIRD_PARTY_LICENCES" "$home/THIRD_PARTY_LICENCES"
+  chmod 644 "$home/descriptor.json" "$home/THIRD_PARTY_LICENCES"
 done

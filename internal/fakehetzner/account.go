@@ -39,7 +39,7 @@ func size(id int, name, arch string, cores int, memory float64, hourly string, l
 		"cpu_type": "shared", "category": "Cost-optimized", "architecture": arch, "prices": prices, "locations": locations}
 }
 
-func at(name string, available any, deprecation any) M {
+func at(name string, available bool, deprecation any) M {
 	return M{"id": 1, "name": name, "available": available, "recommended": false, "deprecation": deprecation}
 }
 
@@ -49,7 +49,7 @@ func New() *Account {
 	gone := M{"announced": "2025-10-16T00:00:00Z", "unavailable_after": "2026-01-01T00:00:00Z"}
 	leaving := M{"announced": "2026-10-16T00:00:00Z", "unavailable_after": "2099-01-01T00:00:00Z"}
 	small := size(104, "cx23", "x86", 2, 4, "0.0056", at("fsn1", true, nil), at("hel1", false, nil))
-	arm := size(45, "cax11", "arm", 2, 4, "0.0061", at("fsn1", nil, nil), at("hel1", true, leaving))
+	arm := size(45, "cax11", "arm", 2, 4, "0.0061", at("fsn1", true, nil), at("hel1", true, leaving))
 	old := size(22, "cpx11", "x86", 2, 2, "0.0072", at("fsn1", false, gone), at("hel1", true, leaving))
 	mine := M{"managed-by": "flui-cloud", "flui-cluster-id": "c1", "flui-installation": "home", "flui-key": "server-1", "flui-role": "main"}
 	a := &Account{Lists: map[string][]M{
@@ -66,9 +66,9 @@ func New() *Account {
 				"outgoing_traffic": nil, "ingoing_traffic": nil, "included_traffic": nil, "labels": M{}, "volumes": []int{}, "load_balancers": []int{}, "primary_disk_size": 40},
 		},
 		"volumes": {
-			{"id": 2001, "name": "c1-shared", "size": 20, "server": 1001, "status": "available", "location": fsn, "created": "2026-08-28T21:53:00Z",
+			{"id": 2001, "name": "c1-shared", "size": 20, "server": 1001, "assignee": M{"id": 1001, "type": "server"}, "status": "available", "location": fsn, "created": "2026-08-28T21:53:00Z",
 				"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_2001", "format": nil, "labels": mine},
-			{"id": 2002, "name": "loose", "size": 10, "server": nil, "status": "available", "location": hel, "created": "2026-08-29T21:53:00Z",
+			{"id": 2002, "name": "loose", "size": 10, "server": nil, "assignee": nil, "status": "available", "location": hel, "created": "2026-08-29T21:53:00Z",
 				"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_2002", "format": nil, "labels": M{}},
 		},
 		"networks": {{"id": 3001, "name": "c1-net", "ip_range": "10.0.0.0/16", "servers": []int{1001}, "load_balancers": []int{}, "routes": []M{}, "created": "2026-08-28T21:51:00Z",

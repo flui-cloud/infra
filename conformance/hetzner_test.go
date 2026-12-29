@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -67,7 +68,7 @@ func TestHetzner(t *testing.T) {
 		if cx.ID != "cx23" || cx.Deprecation != nil || cx.Offers[0].Hourly.Net != "0.0056" || !*cx.Offers[0].Available || *cx.Offers[1].Available {
 			t.Errorf("cx23: %+v", cx)
 		}
-		if arm.Architecture != contract.ARM || arm.Deprecation != nil || arm.Offers[0].Available != nil || arm.Offers[1].Deprecation == nil || !arm.Offers[1].Orderable {
+		if arm.Architecture != contract.ARM || arm.Deprecation != nil || !*arm.Offers[0].Available || arm.Offers[1].Deprecation == nil || !arm.Offers[1].Orderable {
 			t.Errorf("a size leaving one place only: %+v", arm)
 		}
 		if old.Deprecation == nil || old.Deprecation.UnavailableAt.Year() != 2099 || old.Offers[0].Orderable || old.Offers[0].Reason == "" {
@@ -94,6 +95,30 @@ func TestHetzner(t *testing.T) {
 			if err := ask(t, hetznerAccount(t, nil), "servers.get", contract.RefParams{Ref: contract.Ref{ID: id}}, &s); !protocol.Is(err, protocol.NotFound) {
 				t.Errorf("%q answered %v", id, err)
 			}
+		}
+	})
+	t.Run("a volume says its server in the old field and in the new one", func(t *testing.T) {
+		for _, on := range []fakehetzner.M{{"server": 1001}, {"server": nil, "assignee": fakehetzner.M{"id": 1001, "type": "server"}}, {"server": 1001, "assignee": fakehetzner.M{"id": 1001, "type": "server"}}} {
+			c := hetznerAccount(t, func(a *fakehetzner.Account) {
+				one := a.Lists["volumes"][0]
+				delete(one, "assignee")
+				maps.Copy(one, on)
+			})
+			var v contract.VolumesResult
+			if err := ask(t, c, "volumes.list", contract.ListParams{}, &v); err != nil || v.Volumes[0].Server != "1001" || v.Volumes[1].Server != "" {
+				t.Errorf("%v: %+v %v", on, v.Volumes, err)
+			}
+			var s contract.Server
+			if err := ask(t, c, "servers.get", contract.RefParams{Ref: contract.Ref{ID: "1001"}}, &s); err != nil || len(s.Volumes) != 1 {
+				t.Errorf("%v: %+v %v", on, s.Volumes, err)
+			}
+		}
+	})
+	t.Run("a server moving to another size", func(t *testing.T) {
+		c := hetznerAccount(t, func(a *fakehetzner.Account) { a.Lists["servers"][0]["status"] = "migrating" })
+		var s contract.Server
+		if err := ask(t, c, "servers.get", contract.RefParams{Ref: contract.Ref{ID: "1001"}}, &s); err != nil || s.Status != contract.ServerRebuilding || s.ProviderStatus != "migrating" {
+			t.Errorf("%+v %v", s, err)
 		}
 	})
 	t.Run("labels choose", func(t *testing.T) {
@@ -156,10 +181,11 @@ func TestHetzner(t *testing.T) {
 			want   protocol.Code
 			retry  bool
 		}{{403, "resource_limit_exceeded", protocol.Quota, false}, {422, "placement_error", protocol.Capacity, true}, {403, "forbidden", protocol.PermissionDenied, false},
-			{409, "uniqueness_error", protocol.Conflict, false}, {423, "locked", protocol.Conflict, true}, {429, "rate_limit_exceeded", protocol.RateLimited, true},
+			{409, "uniqueness_error", protocol.Conflict, false}, {423, "locked", protocol.Conflict, true}, {423, "protected", protocol.Conflict, false}, {403, "maintenance", protocol.Unavailable, true}, {429, "rate_limit_exceeded", protocol.RateLimited, true},
 			{500, "server_error", protocol.Unavailable, true}} {
 			account := hetznerAccount(t, func(a *fakehetzner.Account) {
 				a.Broken = func(w http.ResponseWriter) bool {
+					w.Header().Set("Content-Type", "application/json")
 					w.Header().Set("RateLimit-Reset", strconv.FormatInt(time.Now().Add(20*time.Second).Unix(), 10))
 					w.WriteHeader(c.status)
 					_, _ = w.Write([]byte(`{"error":{"code":"` + c.code + `","message":"words"}}`))

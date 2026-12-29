@@ -94,12 +94,12 @@ func descriptor() contract.Descriptor {
 
 const europe = "eu-central"
 
-type place struct {
+type known struct {
 	id, region, city, code string
 	lat, lon               float64
 }
 
-var places = []place{
+var places = []known{
 	{"fsn1", europe, "Falkenstein", "DE", 50.4777, 12.3649},
 	{"nbg1", europe, "Nuremberg", "DE", 49.4521, 11.0767},
 	{"hel1", europe, "Helsinki", "FI", 60.1699, 24.9384},
@@ -110,34 +110,25 @@ var places = []place{
 
 var countries = map[string]string{"DE": "Germany", "FI": "Finland", "US": "United States", "SG": "Singapore"}
 
-type location struct {
-	Name      string  `json:"name"`
-	City      string  `json:"city"`
-	Country   string  `json:"country"`
-	Zone      string  `json:"network_zone"`
-	Latitude  float64 `json:"latitude"`
-	Longitude float64 `json:"longitude"`
-}
-
 func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract.ConnectionReport, error) {
 	out := contract.ConnectionReport{Unavailable: []contract.MissingMethod{}, Locations: []contract.Location{}, Limits: []contract.Limit{}, Warnings: []contract.Warning{}}
 	h, err := open(c)
 	if err != nil {
 		return out, err
 	}
-	found, err := all[location](ctx, h, "/locations", "locations", nil)
+	found, err := h.Location.All(ctx)
 	if err != nil {
-		return out, err
+		return out, refusal(ctx, err)
 	}
 	// Hetzner has no way to ask which project a token belongs to.
-	sum := sha256.Sum256([]byte("flui-provider-hetzner\x00" + h.token))
+	sum := sha256.Sum256([]byte("flui-provider-hetzner\x00" + token(c)))
 	out.Account = contract.Account{Fingerprint: "hetzner:" + hex.EncodeToString(sum[:12]), FromCredential: true, Kind: contract.AccountUnknown}
 	for _, l := range found {
 		country := countries[l.Country]
 		if country == "" {
 			country = l.Country
 		}
-		out.Locations = append(out.Locations, contract.Location{ID: l.Name, Name: l.City, Zone: l.Name, Region: l.Zone, Country: country,
+		out.Locations = append(out.Locations, contract.Location{ID: l.Name, Name: l.City, Zone: l.Name, Region: string(l.NetworkZone), Country: country,
 			CountryCode: l.Country, Latitude: &l.Latitude, Longitude: &l.Longitude, Available: true})
 	}
 	return out, nil

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds every provider module for every system into the folder given, each
-# compressed, with one SHA256SUMS. Limit the systems with TARGETS.
+# compressed, with one SHA256SUMS and the licences of what is inside. Limit the systems with TARGETS.
 set -eu
 out=${1:?usage: build-modules.sh <folder>}
 targets=${TARGETS:-"linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"}
@@ -20,6 +20,7 @@ for dir in cmd/flui-provider-*; do
     gzip -9nf "$file"
   done
 done
+scripts/licences.sh > "$out/THIRD_PARTY_LICENCES"
 cd "$out"
 if command -v sha256sum >/dev/null; then sha256sum ./*.gz; else shasum -a 256 ./*.gz; fi | sed 's# \./# #' > SHA256SUMS
 cat SHA256SUMS

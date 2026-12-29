@@ -106,6 +106,15 @@ func (c *Cloud) json(w http.ResponseWriter, r *http.Request, body []byte) {
 		fmt.Fprint(w, `{"__type":"com.amazon#AccessDeniedException","message":"User is not authorized."}`)
 		return
 	}
+	version := "1.1"
+	if action == "GetAccountPlanState" {
+		version = "1.0"
+	}
+	if r.Header.Get("Content-Type") != "application/x-amz-json-"+version {
+		w.WriteHeader(404)
+		fmt.Fprint(w, `{"__type":"UnknownOperationException"}`)
+		return
+	}
 	if action == "GetAccountPlanState" {
 		fmt.Fprint(w, `{"accountPlanType":"FREE","accountPlanStatus":"ACTIVE","accountPlanExpirationDate":"2027-06-01T00:00:00Z","accountPlanRemainingCredits":{"amount":87.5,"unit":"USD"}}`)
 		return

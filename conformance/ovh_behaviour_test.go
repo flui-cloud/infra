@@ -390,7 +390,7 @@ func TestOVHBehaviour(t *testing.T) {
 			t.Fatalf("%+v", m.Machines)
 		}
 		c.connection = &protocol.Connection{Settings: map[string]string{"priceListUrl": list.URL}}
-		if err := c.ask("catalogue.machines", contract.MachinesParams{Location: "SBG7"}, &m); err != nil || len(m.Machines) != 1 || len(m.Machines[0].Offers) != 1 {
+		if err := c.ask("catalogue.machines", contract.MachinesParams{Location: "SBG7"}, &m); err != nil || len(m.Machines) != 2 || len(m.Machines[0].Offers) != 1 || m.Machines[1].ID != "two-8" || m.Machines[1].Disk.Gb != 250 {
 			t.Fatalf("without an account: %v %+v", err, m.Machines)
 		}
 		var p contract.PricesResult
@@ -410,6 +410,9 @@ const priceList = `{"locale":{"currencyCode":"EUR","taxRate":20},"addons":[
 {"planCode":"d2-4.consumption","pricings":[{"price":2060000}],"blobs":{"commercial":{"brickSubtype":"discovery"},"technical":{"cpu":{"cores":2},"memory":{"size":4},"storage":{"disks":[{"capacity":50}]}}}},
 {"planCode":"d2-4.consumption.LZ.EU","pricings":[{"price":9060000}],"blobs":{"technical":{"cpu":{"cores":2},"memory":{"size":4}}}},
 {"planCode":"a100-180.consumption","pricings":[{"price":300000000}],"blobs":{"technical":{"cpu":{"cores":15},"memory":{"size":180}}}},
+{"planCode":"x9-8.consumption","pricings":[{"price":200000000}],"blobs":{"technical":{"cpu":{"cores":4},"memory":{"size":8},"gpu":{"model":"NVIDIA","number":1}}}},
+{"planCode":"b300-1920.consumption","pricings":[{"price":8560000000}],"blobs":{"technical":{"cpu":{"cores":240},"memory":{"size":1920}}}},
+{"planCode":"two-8.consumption","pricings":[{"price":100000000}],"blobs":{"technical":{"cpu":{"cores":4},"memory":{"size":8},"storage":{"disks":[{"capacity":50},{"capacity":100,"number":2}]}}}},
 {"planCode":"bm-1.consumption","pricings":[{"price":100}],"blobs":{"technical":{"storage":{"disks":[{"capacity":0.5}]}}}},
 {"planCode":"zz9-8.consumption","pricings":[{"price":0}],"blobs":{"technical":{"cpu":{"cores":4},"memory":{"size":8}}}},
 {"planCode":"new-1.consumption","pricings":[{"price":100}],"blobs":{"technical":{"cpu":{"cores":"many"}}}},

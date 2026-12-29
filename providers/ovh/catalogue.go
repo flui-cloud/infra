@@ -33,7 +33,9 @@ var (
 	linux = regexp.MustCompile(`^[a-z0-9]+-\d+$`)
 	// notOffered are machines with a graphics card, which Flui cannot use yet and
 	// which cost thousands, and a line OVHcloud still lists but no longer sells.
-	notOffered = []string{"a10-", "a100-", "g1-", "g2-", "g3-", "h100-", "h200-", "l4-", "l40s-", "rtx5000-", "t1-", "t2-", "s1-"}
+	// The price list says which have a card; the names are for a machine a
+	// region has and the list does not.
+	notOffered = []string{"a10-", "a100-", "b300-", "g1-", "g2-", "g3-", "h100-", "h200-", "l4-", "l40s-", "rtx5000-", "t1-", "t2-", "s1-"}
 )
 
 func offered(name string) bool {
@@ -52,6 +54,7 @@ type priced struct {
 type prices struct {
 	machines map[string]priced
 	order    []string
+	graphics map[string]bool
 	volume   *contract.Money
 	vat      string
 }
@@ -88,8 +91,12 @@ type addon struct {
 			Storage struct {
 				Disks []struct {
 					Capacity float64 `json:"capacity"`
+					Number   int     `json:"number"`
 				} `json:"disks"`
 			} `json:"storage"`
+			GPU struct {
+				Model string `json:"model"`
+			} `json:"gpu"`
 		} `json:"technical"`
 	} `json:"blobs"`
 }
@@ -106,7 +113,7 @@ func readPrices(raw io.Reader) (*prices, error) {
 	if err := json.NewDecoder(raw).Decode(&l); err != nil {
 		return nil, protocol.Errorf(protocol.Unavailable, "OVHcloud's price list could not be read.")
 	}
-	out := &prices{machines: map[string]priced{}, vat: l.Locale.Tax.String()}
+	out := &prices{machines: map[string]priced{}, graphics: map[string]bool{}, vat: l.Locale.Tax.String()}
 	for _, raw := range l.Addons {
 		var a addon
 		// The list sells far more than servers. One product written in a new way
@@ -117,6 +124,10 @@ func readPrices(raw io.Reader) (*prices, error) {
 		price := big.NewRat(a.Pricings[0].Price, 1)
 		if a.Plan == volumePlan {
 			out.volume = money(price.Mul(price, big.NewRat(hoursInMonth, 1)), l.Locale.Currency)
+			continue
+		}
+		if a.Blobs.Technical.GPU.Model != "" {
+			out.graphics[strings.TrimSuffix(a.Plan, hourlySuffix)] = true
 			continue
 		}
 		if p, sold := a.machine(price, l.Locale.Currency); sold {
@@ -143,7 +154,7 @@ func (a addon) machine(price *big.Rat, currency string) (priced, bool) {
 		p.hourly = money(price, currency)
 	}
 	for _, d := range t.Storage.Disks {
-		p.disk += int(d.Capacity)
+		p.disk += int(d.Capacity) * max(d.Number, 1)
 	}
 	for _, c := range a.Configurations {
 		if c.Name == "region" {
@@ -255,7 +266,7 @@ func fromAccount(ctx context.Context, s *openstack.Session, list *prices, found 
 	}
 	for i, r := range regions {
 		for _, f := range flavors[i] {
-			if !offered(f.Name) {
+			if !offered(f.Name) || list.graphics[f.Name] {
 				continue
 			}
 			p, known := list.machines[f.Name]

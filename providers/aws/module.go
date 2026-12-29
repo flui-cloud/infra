@@ -103,8 +103,6 @@ func descriptor() contract.Descriptor {
 	return d
 }
 
-var freeTier = aws.Service{Name: "freetier", Region: home}
-
 // plan reads whether this is a trial. Without the permission it is unknown.
 func (a account) plan(ctx context.Context) contract.Account {
 	out := contract.Account{Kind: contract.AccountUnknown}
@@ -116,7 +114,7 @@ func (a account) plan(ctx context.Context) contract.Account {
 			Unit   string  `json:"unit"`
 		} `json:"accountPlanRemainingCredits"`
 	}
-	if a.JSON(ctx, freeTier, "AWSFreeTierService.GetAccountPlanState", struct{}{}, &said) != nil {
+	if a.JSON(ctx, aws.FreeTier, "AWSFreeTierService.GetAccountPlanState", struct{}{}, &said) != nil {
 		return out
 	}
 	switch said.Type {

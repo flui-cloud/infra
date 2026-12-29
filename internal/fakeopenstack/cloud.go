@@ -79,7 +79,8 @@ func New() *Cloud {
 	})
 	c.read(compute+"/flavors/detail", func(*http.Request) (int, any) {
 		return 200, M{"flavors": []M{{"id": "f-1", "name": "d2-4", "vcpus": 2, "ram": 4000, "disk": 50}, {"id": "f-2", "name": "zz9-8", "vcpus": 4, "ram": 8000, "disk": 50},
-			{"id": "f-3", "name": "a100-180", "vcpus": 15, "ram": 180000, "disk": 300}, {"id": "f-4", "name": "win-d2-4", "vcpus": 2, "ram": 4000, "disk": 50}}}
+			{"id": "f-3", "name": "a100-180", "vcpus": 15, "ram": 180000, "disk": 300}, {"id": "f-5", "name": "x9-8", "vcpus": 4, "ram": 8000, "disk": 50},
+			{"id": "f-6", "name": "b300-1920", "vcpus": 240, "ram": 1920000, "disk": 400}, {"id": "f-4", "name": "win-d2-4", "vcpus": 2, "ram": 4000, "disk": 50}}}
 	})
 	c.read(image+"/images", func(*http.Request) (int, any) {
 		return 200, M{"images": []M{{"id": "i-old", "name": "Ubuntu 24.04", "created_at": "2026-01-01T00:00:00Z"}, {"id": "i-new", "name": "Ubuntu 24.04", "created_at": "2026-06-01T00:00:00Z"},

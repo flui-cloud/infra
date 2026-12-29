@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -20,7 +21,8 @@ const (
 	maxSaid   = 300
 )
 
-var web = &http.Client{
+// Web is the client every module sends with, its own or its library's.
+var Web = &http.Client{
 	Timeout: 55 * time.Second,
 	// A redirect would carry the credential to an address nobody named.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -54,12 +56,12 @@ func Send(ctx context.Context, r Request) (http.Header, error) {
 	for k, v := range r.Head {
 		req.Header.Set(k, v)
 	}
-	res, err := web.Do(req)
+	res, err := Web.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, protocol.Errorf(protocol.Unavailable, "The provider could not be reached.").From("", reason(err))
+		return nil, Unreached(err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
@@ -86,9 +88,15 @@ func Private(address string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http" && u.Hostname() == "127.0.0.1")
 }
 
+// Unreached is for a call that got no answer to read.
+func Unreached(err error) error {
+	return protocol.Errorf(protocol.Unavailable, "The provider could not be reached.").From("", reason(err))
+}
+
 // reason keeps the address out: it can carry a project id.
 func reason(err error) string {
-	if u, ok := err.(*url.Error); ok {
+	var u *url.Error
+	if errors.As(err, &u) {
 		return u.Err.Error()
 	}
 	return err.Error()

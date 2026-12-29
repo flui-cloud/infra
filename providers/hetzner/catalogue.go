@@ -5,90 +5,60 @@ import (
 	"slices"
 	"time"
 
+	"github.com/hetznercloud/hcloud-go/v2/hcloud"
+
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/protocol"
 )
 
 const currency = "EUR"
 
-type amount struct {
-	Net   string `json:"net"`
-	Gross string `json:"gross"`
-}
-
-func (a *amount) money() *contract.Money {
-	if a == nil || a.Net == "" {
+func money(net, gross string) *contract.Money {
+	if net == "" {
 		return nil
 	}
-	return &contract.Money{Net: a.Net, Gross: a.Gross, Currency: currency}
+	return &contract.Money{Net: net, Gross: gross, Currency: currency}
 }
 
-type deprecation struct {
-	Announced   *time.Time `json:"announced"`
-	Unavailable *time.Time `json:"unavailable_after"`
-}
-
-func (d *deprecation) said() *contract.Deprecation {
+func leaving(d *hcloud.DeprecationInfo) *contract.Deprecation {
 	if d == nil {
 		return nil
 	}
-	return &contract.Deprecation{AnnouncedAt: d.Announced, UnavailableAt: d.Unavailable}
-}
-
-type price struct {
-	Location string  `json:"location"`
-	Hourly   *amount `json:"price_hourly"`
-	Monthly  *amount `json:"price_monthly"`
-}
-
-type serverType struct {
-	Name         string  `json:"name"`
-	Description  string  `json:"description"`
-	Cores        int     `json:"cores"`
-	Memory       float64 `json:"memory"`
-	Disk         int     `json:"disk"`
-	StorageType  string  `json:"storage_type"`
-	CPUType      string  `json:"cpu_type"`
-	Architecture string  `json:"architecture"`
-	Prices       []price `json:"prices"`
-	Locations    []struct {
-		Name        string       `json:"name"`
-		Deprecation *deprecation `json:"deprecation"`
-		Available   *bool        `json:"available"`
-	} `json:"locations"`
+	return &contract.Deprecation{AnnouncedAt: moment(d.Announced), UnavailableAt: moment(d.UnavailableAfter)}
 }
 
 // machine is named the way servers name it: that is what Flui saves.
-func (t serverType) machine(only string, now time.Time) contract.Machine {
-	m := contract.Machine{ID: t.Name, Name: t.Name, Description: t.Description, VCPU: t.Cores, MemoryGb: t.Memory,
-		Disk: contract.Disk{Gb: t.Disk, Kind: t.StorageType}, CPU: t.CPUType, Architecture: contract.Architecture(t.Architecture),
+func machine(t *hcloud.ServerType, only string, now time.Time) contract.Machine {
+	m := contract.Machine{ID: t.Name, Name: t.Name, Description: t.Description, VCPU: t.Cores, MemoryGb: float64(t.Memory),
+		Disk: contract.Disk{Gb: t.Disk, Kind: string(t.StorageType)}, CPU: string(t.CPUType), Architecture: contract.Architecture(t.Architecture),
 		ManagedFirewall: true, Offers: []contract.Offer{}}
-	leaving := len(t.Locations) > 0
+	everywhere := len(t.Locations) > 0
+	var last time.Time
 	for _, l := range t.Locations {
-		if l.Deprecation == nil {
-			leaving = false
-		} else if last := m.Deprecation; last == nil || later(l.Deprecation.Unavailable, last.UnavailableAt) {
-			m.Deprecation = l.Deprecation.said()
+		where, d := place(l.Location), l.Deprecation
+		if d == nil {
+			everywhere = false
+		} else if m.Deprecation == nil || d.UnavailableAfter.After(last) {
+			m.Deprecation, last = leaving(d), d.UnavailableAfter
 		}
-		if only != "" && l.Name != only {
+		if only != "" && where != only {
 			continue
 		}
-		offer := contract.Offer{Location: l.Name, Available: l.Available, Orderable: true, Deprecation: l.Deprecation.said()}
-		if i := slices.IndexFunc(t.Prices, func(p price) bool { return p.Location == l.Name }); i >= 0 {
-			offer.Hourly, offer.Monthly = t.Prices[i].Hourly.money(), t.Prices[i].Monthly.money()
+		offer := contract.Offer{Location: where, Available: &l.Available, Orderable: true, Deprecation: leaving(d)}
+		if i := slices.IndexFunc(t.Pricings, func(p hcloud.ServerTypeLocationPricing) bool { return place(p.Location) == where }); i >= 0 {
+			p := t.Pricings[i]
+			offer.Hourly, offer.Monthly = money(p.Hourly.Net, p.Hourly.Gross), money(p.Monthly.Net, p.Monthly.Gross)
 		}
-		if d := l.Deprecation; d != nil && d.Unavailable != nil && !d.Unavailable.After(now) {
+		if d != nil && !d.UnavailableAfter.IsZero() && !d.UnavailableAfter.After(now) {
 			offer.Orderable, offer.Reason = false, "Hetzner no longer sells this size here."
 		}
 		m.Offers = append(m.Offers, offer)
 	}
-	if !leaving {
+	if !everywhere {
 		m.Deprecation = nil
 	}
 	return m
 }
-
-func later(a, b *time.Time) bool { return a != nil && b != nil && a.After(*b) }
 
 func machines(ctx context.Context, c *protocol.Connection, p contract.MachinesParams) (contract.MachinesResult, error) {
 	out := contract.MachinesResult{Machines: []contract.Machine{}}
@@ -96,9 +66,10 @@ func machines(ctx context.Context, c *protocol.Connection, p contract.MachinesPa
 	if err != nil {
 		return out, err
 	}
-	types, err := all[serverType](ctx, h, "/server_types", "server_types", nil)
+	found, err := h.ServerType.All(ctx)
+	types, err := all(ctx, found, err)
 	for _, t := range types {
-		if m := t.machine(p.Location, time.Now()); len(m.Offers) > 0 {
+		if m := machine(t, p.Location, time.Now()); len(m.Offers) > 0 {
 			out.Machines = append(out.Machines, m)
 		}
 	}
@@ -110,26 +81,16 @@ func otherPrices(ctx context.Context, c *protocol.Connection, p contract.PricesP
 	if err != nil {
 		return contract.PricesResult{}, err
 	}
-	var said struct {
-		Pricing struct {
-			VAT    string `json:"vat_rate"`
-			Volume struct {
-				PerGb *amount `json:"price_per_gb_month"`
-			} `json:"volume"`
-			Addresses []struct {
-				Type   string  `json:"type"`
-				Prices []price `json:"prices"`
-			} `json:"primary_ips"`
-		} `json:"pricing"`
+	said, _, err := h.Pricing.Get(ctx)
+	if err != nil {
+		return contract.PricesResult{}, refusal(ctx, err)
 	}
-	if err := h.get(ctx, "/pricing", nil, &said); err != nil {
-		return contract.PricesResult{}, err
-	}
-	out := contract.PricesResult{VATRate: said.Pricing.VAT, VolumePerGbMonth: said.Pricing.Volume.PerGb.money()}
-	for _, a := range said.Pricing.Addresses {
-		for _, one := range a.Prices {
+	perGb := said.Volume.PerGBMonthly
+	out := contract.PricesResult{VATRate: said.VATRate, VolumePerGbMonth: money(perGb.Net, perGb.Gross)}
+	for _, a := range said.PrimaryIPs {
+		for _, one := range a.Pricings {
 			if a.Type == "ipv4" && out.AddressPerHour == nil && (p.Location == "" || p.Location == one.Location) {
-				out.AddressPerHour = one.Hourly.money()
+				out.AddressPerHour = money(one.Hourly.Net, one.Hourly.Gross)
 			}
 		}
 	}

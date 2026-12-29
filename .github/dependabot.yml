@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      hetzner:
+        patterns: ["github.com/hetznercloud/*"]
+      aws:
+        patterns: ["github.com/aws/*"]
+      openstack:
+        patterns: ["github.com/gophercloud/*"]
+      vultr:
+        patterns: ["github.com/vultr/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: feat
+      include: scope
