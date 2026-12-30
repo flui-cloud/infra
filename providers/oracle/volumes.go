@@ -97,8 +97,10 @@ var expandVolume = one(func(ctx context.Context, a account, op *steps.Op[contrac
 	case op.State.Asked[growing]:
 		return doing, nil
 	}
-	op.State.ask(growing)
 	_, err = r.storage.UpdateVolume(ctx, core.UpdateVolumeRequest{VolumeId: v.Id, UpdateVolumeDetails: core.UpdateVolumeDetails{SizeInGBs: new(int64(op.Params.SizeGb))}})
+	if err == nil {
+		op.State.ask(growing)
+	}
 	return doing, said(err)
 })
 

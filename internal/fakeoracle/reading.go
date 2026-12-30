@@ -1,6 +1,7 @@
 package fakeoracle
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -23,6 +24,37 @@ var shapes = []string{"VM.Standard.A1.Flex", "VM.Standard.E4.Flex", "VM.Standard
 
 func offered(zone, shape string) bool {
 	return slices.Contains(shapes, shape) && (shape != "VM.Standard.E5.Flex" || strings.HasSuffix(zone, "FRANKFURT-1-AD-2"))
+}
+
+// room is the report on what there is a place for. It is about the whole
+// account, whatever part of it the user works in.
+func (c *Cloud) room(w http.ResponseWriter, r *http.Request) {
+	body := M{}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	zone, asked := text(body["availabilityDomain"]), list(body["shapeAvailabilities"])
+	if c.faults.Blind || c.faults.NoRoom || text(body["compartmentId"]) != Tenancy || !slices.Contains(zoneNames(r.PathValue("region")), zone) || len(asked) == 0 {
+		fail(w, *hidden())
+		return
+	}
+	if len(asked) > 10 {
+		fail(w, *invalid("Number of input shapes/shapesConfigs allowed exceeded"))
+		return
+	}
+	out := []M{}
+	for _, one := range asked {
+		has, _ := one.(M)
+		status := "AVAILABLE"
+		switch {
+		case !offered(zone, text(has["instanceShape"])):
+			status = "HARDWARE_NOT_SUPPORTED"
+		case slices.Contains(c.faults.Full, zone[len(zone)-1:]):
+			status = "OUT_OF_HOST_CAPACITY"
+		}
+		out = append(out, M{"instanceShape": has["instanceShape"], "instanceShapeConfig": has["instanceShapeConfig"], "availabilityStatus": status})
+	}
+	answer(w, 200, M{"compartmentId": Tenancy, "availabilityDomain": zone, "shapeAvailabilities": out, "timeCreated": "2026-12-01T00:00:00Z"})
 }
 
 func (c *Cloud) prices(w http.ResponseWriter) {
@@ -164,6 +196,7 @@ func (c *Cloud) reading() {
 	})
 	c.one("vnics/{id}", "vnic")
 	c.one("privateIps/{id}", "privateip")
+	c.mux.HandleFunc("POST "+base+"computeCapacityReports", c.room)
 	c.catalogue()
 }
 

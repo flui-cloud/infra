@@ -185,6 +185,25 @@ func TestOracleServers(t *testing.T) {
 			t.Fatalf("%+v", o.Error)
 		}
 	})
+	try("asked to slow down", func(t *testing.T, c *oracleCase) {
+		var s contract.Server
+		slow := make([]fakeoracle.Failure, 24)
+		for i := range slow {
+			slow[i] = fakeoracle.Failure{Status: 429, Code: "TooManyRequests", Message: "Too many requests for the tenant"}
+		}
+		f := quickOracle
+		f.Refused = map[string][]fakeoracle.Failure{"create server": slices.Clone(slow), "power": slices.Clone(slow),
+			"change volume": append(slices.Clone(slow), fakeoracle.Failure{Status: 409, Code: "IncorrectState", Message: "x"})}
+		c.cloud.SetFaults(f)
+		c.must("servers.create", oracleServer, &s)
+		for _, to := range []string{"off", "on", "reboot"} {
+			c.must("servers.power", contract.PowerParams{Ref: s.Ref, To: to}, nil)
+		}
+		var v contract.Volume
+		if c.must("volumes.expand", contract.ExpandVolumeParams{Ref: s.Volumes[0].Ref, SizeGb: 90}, &v); v.SizeGb != 90 || c.cloud.Asked("create server") != 1 || c.cloud.Asked("power") != 3 {
+			t.Fatalf("%+v, %d servers, %d power", v, c.cloud.Asked("create server"), c.cloud.Asked("power"))
+		}
+	})
 	try("machines of every kind", func(t *testing.T, c *oracleCase) {
 		for _, one := range []struct {
 			machine, image, zone string

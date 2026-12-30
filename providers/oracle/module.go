@@ -69,7 +69,7 @@ func descriptor() contract.Descriptor {
 			{Key: "compartment", Label: "Compartment", ProviderLabel: "Compartment OCID", Hint: "Only when the servers go in a compartment and not in the root of the account", Format: contract.FormatText},
 		}},
 		LocatedIDs: true,
-		Machines:   contract.MachineRules{Catalogue: "list", Architectures: []contract.Architecture{contract.X86, contract.ARM}},
+		Machines:   contract.MachineRules{Catalogue: "list", Architectures: []contract.Architecture{contract.X86, contract.ARM}, LiveAvailability: true},
 		Servers: &contract.ServerRules{
 			Bootstrap:   contract.BootstrapRules{Method: "user_data", MaxBytes: maxScript - 200, Encoding: "gzip"},
 			InitialUser: initialUser, Images: []contract.Image{{OS: "ubuntu", Version: "24.04"}, {OS: "ubuntu", Version: "22.04"}},

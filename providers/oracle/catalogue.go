@@ -91,12 +91,18 @@ func sized(id string) (profile, error) {
 
 // machineOf is the id of the machine a server is.
 func machineOf(i core.Instance) string {
-	shape := value(i.Shape)
+	if i.ShapeConfig == nil {
+		return value(i.Shape)
+	}
+	return named(value(i.Shape), value(i.ShapeConfig.Ocpus), value(i.ShapeConfig.MemoryInGBs))
+}
+
+func named(shape string, cores, memory float32) string {
 	at := slices.IndexFunc(families, func(f family) bool { return f.shape == shape })
-	if at < 0 || i.ShapeConfig == nil {
+	if at < 0 {
 		return shape
 	}
-	return profile{families[at], int(value(i.ShapeConfig.Ocpus)) * families[at].perCore, int(value(i.ShapeConfig.MemoryInGBs))}.id()
+	return profile{families[at], int(cores) * families[at].perCore, int(memory)}.id()
 }
 
 func architecture(shape string) contract.Architecture {
@@ -173,21 +179,19 @@ func machines(ctx context.Context, c *protocol.Connection, p contract.MachinesPa
 	prices := a.prices(ctx)
 	byName := map[string]*contract.Machine{}
 	for _, has := range regions {
-		here, err := a.offers(ctx, has)
+		found, err := a.offered(ctx, has, only, p.Live, prices)
 		if err != nil {
 			return out, err
 		}
 		for _, one := range profiles() {
-			zones := slices.DeleteFunc(slices.Clone(here[one.shape]), func(z string) bool { return only != "" && z != only })
-			if len(zones) == 0 {
+			offer, there := found[one.id()]
+			if !there {
 				continue
 			}
-			m := byName[one.id()]
-			if m == nil {
-				m = describe(one)
-				byName[one.id()] = m
+			if byName[one.id()] == nil {
+				byName[one.id()] = describe(one)
 			}
-			m.Offers = append(m.Offers, contract.Offer{Location: has.name, Zones: zones, Hourly: prices.machine(one), Orderable: true})
+			byName[one.id()].Offers = append(byName[one.id()].Offers, offer)
 		}
 	}
 	for _, m := range byName {
@@ -196,6 +200,34 @@ func machines(ctx context.Context, c *protocol.Connection, p contract.MachinesPa
 	slices.SortFunc(out.Machines, func(x, y contract.Machine) int {
 		return cmp.Or(cost(x).Cmp(cost(y)), cmp.Compare(x.MemoryGb, y.MemoryGb), cmp.Compare(x.VCPU, y.VCPU), strings.Compare(x.ID, y.ID))
 	})
+	return out, nil
+}
+
+// offered are the machines of a region, by id.
+func (a account) offered(ctx context.Context, has opened, only string, live bool, prices priceList) (map[string]contract.Offer, error) {
+	here, err := a.offers(ctx, has)
+	if err != nil {
+		return nil, err
+	}
+	var room map[string]bool
+	known := false
+	if live {
+		if room, known, err = a.room(ctx, has, only); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]contract.Offer{}
+	for _, one := range profiles() {
+		zones := slices.DeleteFunc(slices.Clone(here[one.shape]), func(z string) bool { return only != "" && z != only })
+		if len(zones) == 0 {
+			continue
+		}
+		offer := contract.Offer{Location: has.name, Zones: zones, Hourly: prices.machine(one), Orderable: true}
+		if known {
+			offer.Available = new(room[one.id()])
+		}
+		out[one.id()] = offer
+	}
 	return out, nil
 }
 

@@ -82,8 +82,8 @@ func flow[P any](first string, all map[string]action[P]) protocol.Handler {
 				return steps.Next{}, err
 			}
 			next, err := do(ctx, a, op)
-			if code(err) == wrongState {
-				return waiting("Waiting for Oracle Cloud to finish something else"), nil
+			if wait := notNow(err); wait != nil {
+				return *wait, nil
 			}
 			if errors.Is(err, unsure) {
 				if op.State.Unsure++; op.State.Unsure > 3 {
@@ -111,6 +111,22 @@ func creating[P any](first string, all map[string]action[P]) protocol.Handler {
 func waiting(doing string) steps.Next {
 	return steps.Wait(pace, patient, doing, protocol.Errorf(protocol.Unavailable, "Oracle Cloud took too long. The last step was: %s.", doing))
 }
+
+// notNow is the wait for a refusal that passes by itself.
+func notNow(err error) *steps.Next {
+	switch {
+	case code(err) == wrongState:
+		return new(waiting("Waiting for Oracle Cloud to finish something else"))
+	case protocol.Is(err, protocol.RateLimited):
+		return new(steps.Wait(3*pace, patient, "Waiting for Oracle Cloud to accept more requests", refusedTooLong))
+	}
+	return nil
+}
+
+// refusedTooLong ends a wait that is part of the work: a server turned on or
+// off twice in a row is refused for more than a minute, and nothing says how
+// long.
+var refusedTooLong = protocol.Errorf(protocol.RateLimited, "Oracle Cloud went on refusing requests from this account. Try again later.")
 
 // early turns "not found" into a wait while something new may not be shown
 // yet.

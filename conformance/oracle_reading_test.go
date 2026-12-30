@@ -146,6 +146,37 @@ func TestOracleReading(t *testing.T) {
 			t.Fatalf("%+v", p)
 		}
 	})
+	try("what there is a place for", func(t *testing.T, c *oracleCase) {
+		look := func(place string, live bool) map[string]*bool {
+			var l contract.MachinesResult
+			c.told("catalogue.machines", contract.MachinesParams{Location: place, Live: live}, &l)
+			out := map[string]*bool{}
+			for _, m := range l.Machines {
+				for _, o := range m.Offers {
+					out[m.ID+" "+o.Location] = o.Available
+				}
+			}
+			return out
+		}
+		const four, five = "VM.Standard.E4.Flex-2-4 eu-frankfurt-1", "VM.Standard.E5.Flex-2-4 eu-frankfurt-1"
+		f := quickOracle
+		f.Full = []string{"2"}
+		c.cloud.SetFaults(f)
+		if all := look("", true); all[four] == nil || !*all[four] || all[five] == nil || *all[five] || !*all["VM.Standard.E4.Flex-2-4 eu-milan-1"] {
+			t.Fatalf("%v", all)
+		}
+		if all := look("eu-frankfurt-1-ad-2", true); *all[four] || *all[five] {
+			t.Fatalf("%v", all)
+		}
+		if all := look("", false); all[four] != nil {
+			t.Fatal("said without being asked")
+		}
+		f.NoRoom = true
+		c.cloud.SetFaults(f)
+		if all := look("", true); len(all) == 0 || all[four] != nil {
+			t.Fatal("said without knowing")
+		}
+	})
 	try("without prices", func(t *testing.T, c *oracleCase) {
 		f := quickOracle
 		f.NoPrices = true

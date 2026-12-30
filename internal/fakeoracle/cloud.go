@@ -48,8 +48,9 @@ type Faults struct {
 	TakenBack int
 	// Blind is a user without a policy, NoRegions one that may not list the
 	// regions, and NoDeleting one that may not delete.
-	Blind, NoRegions, NoDeleting bool
-	NoPrices                     bool
+	// NoRoom is one that may not ask what there is a place for.
+	Blind, NoRegions, NoDeleting, NoRoom bool
+	NoPrices                             bool
 }
 
 type thing struct {
