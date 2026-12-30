@@ -26,8 +26,10 @@ func plan(ctx context.Context, a account, op *making) (steps.Next, error) {
 	if err := possible(p); err != nil {
 		return steps.Next{}, err
 	}
-	if _, err := addressFor(p); err != nil {
-		return steps.Next{}, err
+	if len(p.Networks) > 0 {
+		if _, err := addressFor(p); err != nil {
+			return steps.Next{}, err
+		}
 	}
 	if _, err := notesFor(op, highest); err != nil {
 		return steps.Next{}, err
@@ -43,7 +45,12 @@ func plan(ctx context.Context, a account, op *making) (steps.Next, error) {
 			return steps.Go("image"), a.place(ctx, s.Node, &op.State)
 		}
 	}
-	if err := unused(all, p.Networks[0].Address.IP); err != nil {
+	if len(p.Networks) > 0 {
+		err = unused(all, p.Networks[0].Address.IP)
+	} else {
+		_, err = a.lines(ctx, p)
+	}
+	if err != nil {
 		return steps.Next{}, err
 	}
 	nodes, err := a.nodes(ctx)

@@ -89,7 +89,6 @@ func descriptor() contract.Descriptor {
 	}
 	for _, p := range places {
 		zones := p.zoneIDs()
-		d.HighAvailability = append(d.HighAvailability, contract.HALayout{Region: p.id, Zones: zones, DataZones: zones})
 		for _, z := range zones {
 			d.Locations = append(d.Locations, contract.KnownLocation{ID: z, Zone: z, Region: p.id})
 		}

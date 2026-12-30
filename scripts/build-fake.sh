@@ -19,6 +19,6 @@ CGO_ENABLED=0 go build -o "$out/flui-provider-google-hurried" -ldflags "-X $goog
 oracle=github.com/flui-cloud/infra/providers/oracle
 CGO_ENABLED=0 go build -o "$out/flui-provider-oracle-hurried" -ldflags "-X $oracle.paceText=10ms -X $oracle.settleText=400ms" ./cmd/flui-provider-oracle
 azure=github.com/flui-cloud/infra/providers/azure
-CGO_ENABLED=0 go build -o "$out/flui-provider-azure-hurried" -ldflags "-X $azure.paceText=10ms -X $azure.settleText=400ms" ./cmd/flui-provider-azure
+CGO_ENABLED=0 go build -o "$out/flui-provider-azure-hurried" -ldflags "-X $azure.paceText=10ms -X $azure.settleText=400ms -X $azure.bootingText=150ms" ./cmd/flui-provider-azure
 proxmox=github.com/flui-cloud/infra/providers/proxmox
 CGO_ENABLED=0 go build -o "$out/flui-provider-proxmox-hurried" -ldflags "-X $proxmox.paceText=10ms -X $proxmox.settleText=400ms" ./cmd/flui-provider-proxmox

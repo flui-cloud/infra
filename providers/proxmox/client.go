@@ -28,6 +28,7 @@ type account struct {
 	web        *http.Client
 	// What a person chose, or nothing.
 	storage, images, bridge string
+	pool                    *pool
 }
 
 var (
@@ -55,6 +56,10 @@ func open(c *protocol.Connection) (account, error) {
 	print := strings.ToLower(strings.ReplaceAll(set("fingerprint"), ":", ""))
 	if print != "" && !digits.MatchString(print) {
 		return a, protocol.Invalid("fingerprint", "The fingerprint is the SHA-256 one: 32 pairs of digits separated by colons.")
+	}
+	var err error
+	if a.pool, err = poolOf(set("addresses"), set("gateway"), set("dns")); err != nil {
+		return a, err
 	}
 	a.base, a.auth, a.web = address+"/api2/json", "PVEAPIToken="+id+"="+secret, webFor(print)
 	return a, nil

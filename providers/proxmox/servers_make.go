@@ -2,6 +2,7 @@ package proxmox
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -78,10 +79,7 @@ func (a account) empty(ctx context.Context, op *making) (*contract.Resource, err
 	if err != nil {
 		return nil, err
 	}
-	form, err := addressFor(op.Params)
-	if err != nil {
-		return nil, err
-	}
+	form := url.Values{}
 	for k, v := range map[string]string{
 		"name": hostname(op.Params.Name), "tags": tag,
 		"cores": text(size.cpus), "memory": text(size.memory * 1024), "cpu": "x86-64-v2-AES", "ostype": "l26", "scsihw": "virtio-scsi-pci",
@@ -92,6 +90,11 @@ func (a account) empty(ctx context.Context, op *making) (*contract.Resource, err
 		form.Set(k, v)
 	}
 	for range inARow {
+		lines, err := a.lines(ctx, op.Params)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(form, lines)
 		number, err := read[plain](ctx, a, "/cluster/nextid", nil)
 		if err != nil {
 			return nil, err
@@ -239,6 +242,14 @@ func start(ctx context.Context, a account, op *making) (steps.Next, error) {
 		return steps.Next{}, err
 	}
 	if now.Status != "running" {
+		// The address is read when the server starts for the first time.
+		form, err := a.apart(ctx, op, s)
+		if err != nil {
+			return steps.Next{}, err
+		}
+		if form != nil {
+			return asking(ctx, a, op, http.MethodPost, s.path()+"/config", form, "Choosing an address")
+		}
 		return asking(ctx, a, op, http.MethodPost, s.path()+"/status/start", url.Values{}, doing)
 	}
 	return steps.Finish(toServer(s, now)), nil
