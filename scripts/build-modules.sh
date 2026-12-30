@@ -14,7 +14,6 @@ for dir in cmd/flui-provider-*; do
   [ "$name" = flui-provider-hetzner ] && [ -z "${WITH_FAKE:-}" ] && continue
   # Flui cannot use these yet.
   [ "$name" = flui-provider-aws ] && [ -z "${WITH_FAKE:-}" ] && continue
-  [ "$name" = flui-provider-vultr ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-google ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-oracle ] && [ -z "${WITH_FAKE:-}" ] && continue
   [ "$name" = flui-provider-azure ] && [ -z "${WITH_FAKE:-}" ] && continue

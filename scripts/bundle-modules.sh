@@ -1,6 +1,7 @@
 #!/bin/sh
 # Lays out the Linux modules the way Flui reads the ones it ships with:
-# <folder>/<arch>/<provider>/<version>/, each with its descriptor.
+# <folder>/<arch>/<provider>/<version>/, each with its descriptor. Limit the
+# architectures with ARCHS.
 set -eu
 out=${1:?usage: bundle-modules.sh <folder>}
 mkdir -p "$out"
@@ -8,7 +9,9 @@ out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
 packed=$(mktemp -d)
 trap 'rm -rf "$packed"' EXIT
-TARGETS="linux/amd64 linux/arm64" scripts/build-modules.sh "$packed" >/dev/null
+targets=""
+for arch in ${ARCHS:-amd64 arm64}; do targets="$targets linux/$arch"; done
+TARGETS="$targets" scripts/build-modules.sh "$packed" >/dev/null
 for file in "$packed"/*-linux-*.gz; do
   name=$(basename "$file" .gz) arch=${file##*-linux-}
   arch=${arch%.gz} name=${name%-linux-*}
