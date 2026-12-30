@@ -1,0 +1,137 @@
+{
+  "needs": "You need a user in the group Administrators, or one that may manage instances, volumes and networks and inspect tenancies.",
+  "steps": [
+    {
+      "title": "Create the key",
+      "why": "Oracle makes a pair: it keeps one half, and you give the other to Flui.",
+      "do": [
+        {
+          "text": "Open your profile, then **Tokens and keys** and **API keys**.",
+          "link": {
+            "label": "Open your API keys",
+            "url": "https://cloud.oracle.com/identity/domains/my-profile/auth-tokens"
+          }
+        },
+        {
+          "text": "Press **Add API key** and choose **Generate API key pair**."
+        },
+        {
+          "text": "Press **Download private key**, then **Add**."
+        },
+        {
+          "text": "Choose here the file that was downloaded."
+        }
+      ],
+      "shows": {
+        "where": "Add API key",
+        "rows": [
+          {
+            "name": "Download private key",
+            "mark": "copy"
+          },
+          {
+            "name": "Download public key",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "privateKey"
+      ]
+    },
+    {
+      "title": "Copy the configuration",
+      "why": "It tells Flui which account and which region the key belongs to.",
+      "do": [
+        {
+          "text": "After **Add**, Oracle shows the **Configuration file preview**. Copy all of it."
+        },
+        {
+          "text": "If you closed it, open the menu next to the key and choose **View configuration file**.",
+          "link": {
+            "label": "Open your API keys",
+            "url": "https://cloud.oracle.com/identity/domains/my-profile/auth-tokens"
+          }
+        }
+      ],
+      "shows": {
+        "where": "Configuration file preview",
+        "rows": [
+          {
+            "name": "[DEFAULT]",
+            "mark": "copy"
+          },
+          {
+            "name": "user",
+            "value": "ocid1.user…",
+            "mark": "copy"
+          },
+          {
+            "name": "fingerprint",
+            "value": "20:3b:…",
+            "mark": "copy"
+          },
+          {
+            "name": "tenancy",
+            "value": "ocid1.tenancy…",
+            "mark": "copy"
+          },
+          {
+            "name": "region",
+            "value": "eu-milan-1",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "configuration"
+      ]
+    },
+    {
+      "title": "Choose a compartment",
+      "why": "Without a choice, servers go in the root of the account.",
+      "do": [
+        {
+          "text": "Paste the OCID of a compartment only if you keep servers in one."
+        }
+      ],
+      "fields": [
+        "compartment"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "privateKey": {
+      "pattern": "-----BEGIN (RSA )?PRIVATE KEY-----[\\s\\S]+-----END (RSA )?PRIVATE KEY-----",
+      "mistakes": [
+        {
+          "pattern": "BEGIN PUBLIC KEY",
+          "says": "This is the public key. Choose the file of the private one."
+        },
+        {
+          "pattern": "^ssh-|OPENSSH",
+          "says": "This is an SSH key. Flui needs the API key downloaded from Oracle."
+        },
+        {
+          "pattern": "ENCRYPTED",
+          "says": "This key has a password. Create one from Oracle’s page, which has none."
+        }
+      ]
+    },
+    "configuration": {
+      "pattern": "\\bfingerprint\\s*=[\\s\\S]*\\w",
+      "mistakes": [
+        {
+          "pattern": "^\\s*ocid1\\.",
+          "says": "This is one value. Copy the whole text of the preview."
+        }
+      ]
+    },
+    "compartment": {
+      "pattern": "^ocid1\\.(compartment|tenancy)\\.",
+      "example": "ocid1.compartment.oc1..example"
+    }
+  },
+  "remove": "Delete the API key in your Oracle profile."
+}

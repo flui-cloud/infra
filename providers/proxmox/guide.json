@@ -1,0 +1,194 @@
+{
+  "needs": "You need Proxmox VE 8.4 or later, the root user, and some addresses of your network that nothing else uses.",
+  "steps": [
+    {
+      "title": "Say where Proxmox is",
+      "why": "Flui has to be able to reach it, on port 8006.",
+      "do": [
+        {
+          "text": "Copy the address you open Proxmox with."
+        },
+        {
+          "text": "If the browser warns about the certificate, open the node, **System**, **Certificates**, press **pve-ssl.pem** and copy its fingerprint."
+        }
+      ],
+      "shows": {
+        "where": "node › System › Certificates › pve-ssl.pem",
+        "rows": [
+          {
+            "name": "Issuer",
+            "value": "Proxmox Virtual Environment"
+          },
+          {
+            "name": "Fingerprint",
+            "value": "AB:CD:…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "address",
+        "fingerprint"
+      ]
+    },
+    {
+      "title": "Create a role for Flui",
+      "why": "The ready-made roles allow too much or too little.",
+      "do": [
+        {
+          "text": "Open **Datacenter**, **Permissions**, **Roles**, press **Create** and call it **Flui**."
+        },
+        {
+          "text": "Choose: VM.Allocate, VM.Audit, VM.PowerMgmt, the eight VM.Config ones, Datastore.AllocateSpace, Datastore.AllocateTemplate, Datastore.Audit, Sys.Audit, Sys.AccessNetwork and SDN.Use."
+        }
+      ]
+    },
+    {
+      "title": "Create the user and its token",
+      "why": "The secret is shown once, so copy it before closing the window.",
+      "do": [
+        {
+          "text": "Under **Permissions**, **Users**, press **Add**: user **flui**, realm **Proxmox VE authentication server**."
+        },
+        {
+          "text": "Under **Permissions**, press **Add**, **User Permission**: path **/**, user **flui@pve**, role **Flui**."
+        },
+        {
+          "text": "Under **API Tokens**, press **Add**: user **flui@pve**, token ID **flui**, and take the tick off **Privilege Separation**."
+        }
+      ],
+      "shows": {
+        "where": "Permissions › API Tokens › Token Secret",
+        "rows": [
+          {
+            "name": "Token ID",
+            "value": "flui@pve!flui",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret",
+            "value": "1a2b…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "tokenId",
+        "token"
+      ]
+    },
+    {
+      "title": "Set addresses aside",
+      "why": "Proxmox gives none, so Flui picks one from here for each server.",
+      "do": [
+        {
+          "text": "Choose addresses of the same network that nothing else uses, outside the range your router gives out."
+        },
+        {
+          "text": "Write the first, the last and the size of the network, as in **192.168.1.50-192.168.1.80/24**."
+        }
+      ],
+      "fields": [
+        "addresses",
+        "gateway",
+        "dns"
+      ]
+    },
+    {
+      "title": "Let it keep the system image",
+      "why": "Flui downloads Ubuntu once and uses it for every server.",
+      "do": [
+        {
+          "text": "Open **Datacenter**, **Storage**, choose **local**, press **Edit**."
+        },
+        {
+          "text": "In **Content** add **Import** and press **OK**."
+        }
+      ],
+      "shows": {
+        "where": "Datacenter › Storage › Edit: local",
+        "rows": [
+          {
+            "name": "Content",
+            "value": "Import, ISO image, …",
+            "mark": "copy"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Choose storage and network",
+      "why": "Needed only when there is more than one.",
+      "do": [
+        {
+          "text": "Type the names as Proxmox shows them."
+        }
+      ],
+      "fields": [
+        "storage",
+        "images",
+        "bridge"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "address": {
+      "pattern": "^https://[^/\\s]+/?$",
+      "example": "https://192.168.1.10:8006",
+      "mistakes": [
+        {
+          "pattern": "^http://",
+          "says": "The address starts with https://."
+        },
+        {
+          "pattern": "/",
+          "says": "Copy only the first part, up to 8006."
+        }
+      ]
+    },
+    "tokenId": {
+      "pattern": "^[^\\s@!=]+@[^\\s@!=]+![A-Za-z][A-Za-z0-9._-]+$",
+      "example": "flui@pve!flui",
+      "mistakes": [
+        {
+          "pattern": "^[^!]+$",
+          "says": "The user is missing: it is written user@realm!name."
+        }
+      ]
+    },
+    "token": {
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+      "example": "00000000-0000-0000-0000-000000000000",
+      "mistakes": [
+        {
+          "pattern": "!",
+          "says": "This is the Token ID. The secret is the line under it."
+        }
+      ]
+    },
+    "fingerprint": {
+      "pattern": "^([A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2}$"
+    },
+    "addresses": {
+      "pattern": "^\\d+(\\.\\d+){3}\\s*-\\s*\\d+(\\.\\d+){3}/\\d+$",
+      "example": "192.168.1.50-192.168.1.80/24"
+    },
+    "gateway": {
+      "pattern": "^\\d+(\\.\\d+){3}$",
+      "example": "192.168.1.1"
+    }
+  },
+  "command": {
+    "does": "Run it in the Shell of a node. It creates the role, the user and its token, lets the storage called local keep system images, and prints the fingerprint of the certificate.",
+    "run": "pveum role add Flui --privs \"VM.Allocate VM.Audit VM.PowerMgmt VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options Datastore.Audit Datastore.AllocateSpace Datastore.AllocateTemplate Sys.Audit Sys.AccessNetwork SDN.Use\"\npveum user add flui@pve\npveum acl modify / --users flui@pve --roles Flui\npveum user token add flui@pve flui$RANDOM --privsep 0 --output-format json; echo\nC=$(pvesh get /storage/local --output-format json | perl -MJSON -0ne 'print decode_json($_)->{content}')\n[ -n \"$C\" ] && case \",$C,\" in *,import,*) ;; *) pvesm set local --content \"$C,import\" ;; esac\nF=/etc/pve/local/pveproxy-ssl.pem; [ -f $F ] || F=/etc/pve/local/pve-ssl.pem\nopenssl x509 -in $F -noout -fingerprint -sha256\necho \"address: https://$(hostname -I | cut -d' ' -f1):8006\"",
+    "finds": {
+      "tokenId": "\"full-tokenid\"\\s*:\\s*\"([^\"]+)\"",
+      "token": "\"value\"\\s*:\\s*\"([0-9a-f-]{36})\"",
+      "fingerprint": "Fingerprint=([A-Fa-f0-9:]{95})",
+      "address": "address:\\s*(https://\\S+)"
+    },
+    "prints": "{\"full-tokenid\":\"flui@pve!flui\",\"info\":{\"privsep\":\"0\"},\"value\":\"00000000-0000-0000-0000-000000000000\"}\nsha256 Fingerprint=AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\naddress: https://192.168.1.10:8006"
+  },
+  "remove": "Delete the user flui@pve and the role Flui in Proxmox."
+}

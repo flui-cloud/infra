@@ -19,6 +19,9 @@ const version = "0.1.0"
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -57,7 +60,7 @@ func descriptor() contract.Descriptor {
 			Credentials: "https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/",
 			Pricing:     "https://www.hetzner.com/cloud#pricing", Support: "https://community.hetzner.com/",
 			DNSDelegation: "https://docs.hetzner.com/dns-console/dns/general/delegating-a-domain-to-hetzner-dns/"},
-		Connection: contract.ConnectionForm{Kind: "token", Expires: true, Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "token", Expires: true, Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "token", Label: "API Token", ProviderLabel: "API Token", Hint: "Hetzner Cloud Console → Security → API Tokens → Generate API Token",
 				Secret: true, Required: true, Format: contract.FormatText, SavedAs: "apiKey"},
 		}},

@@ -1,0 +1,217 @@
+{
+  "needs": "You need the Owner role on the subscription. Flui creates servers only in its own resource group.",
+  "steps": [
+    {
+      "title": "Create the application",
+      "why": "Azure lets Flui in through an application: a sign-in made for Flui alone, which you can delete at any time.",
+      "do": [
+        {
+          "text": "Open the list of applications and press **New registration**.",
+          "link": {
+            "label": "Open App registrations",
+            "url": "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+          }
+        },
+        {
+          "text": "Type **flui** as the name and press **Register**. Leave the rest as it is."
+        },
+        {
+          "text": "Azure opens the page of the application. Copy the two values marked here."
+        }
+      ],
+      "shows": {
+        "where": "App registrations › flui › Overview",
+        "rows": [
+          {
+            "name": "Display name",
+            "value": "flui"
+          },
+          {
+            "name": "Application (client) ID",
+            "value": "7c1e…41a0",
+            "mark": "copy"
+          },
+          {
+            "name": "Object ID",
+            "mark": "not"
+          },
+          {
+            "name": "Directory (tenant) ID",
+            "value": "b05f…9d23",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "client",
+        "tenant"
+      ]
+    },
+    {
+      "title": "Create its key",
+      "why": "The key is the password of the application. Azure shows it once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Open the application **flui** again, then **Certificates & secrets**.",
+          "link": {
+            "label": "Open App registrations",
+            "url": "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+          }
+        },
+        {
+          "text": "Press **New client secret**, choose how long it lasts, press **Add**."
+        },
+        {
+          "text": "Copy the column **Value**."
+        }
+      ],
+      "shows": {
+        "where": "flui › Certificates & secrets",
+        "rows": [
+          {
+            "name": "Expires",
+            "value": "30 Jun 2027"
+          },
+          {
+            "name": "Value",
+            "value": "Qx8~…",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret ID",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "clientSecret"
+      ]
+    },
+    {
+      "title": "Choose the subscription",
+      "why": "The subscription is the account Azure bills. Flui creates its servers there.",
+      "do": [
+        {
+          "text": "Open the list of subscriptions.",
+          "link": {
+            "label": "Open Subscriptions",
+            "url": "https://portal.azure.com/#view/Microsoft_Azure_Billing/SubscriptionsBlade"
+          }
+        },
+        {
+          "text": "Copy the **Subscription ID** of the one to use."
+        }
+      ],
+      "shows": {
+        "where": "Subscriptions",
+        "rows": [
+          {
+            "name": "Subscription name",
+            "value": "Pay-as-you-go"
+          },
+          {
+            "name": "Subscription ID",
+            "value": "e94a…07bc",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "subscription"
+      ]
+    },
+    {
+      "title": "Give it permission",
+      "why": "Until now the application can sign in and do nothing else. The role Contributor lets it create and delete servers, not give access to other people.",
+      "do": [
+        {
+          "text": "In the subscription, open **Access control (IAM)**, then **Add** and **Add role assignment**.",
+          "link": {
+            "label": "Open Subscriptions",
+            "url": "https://portal.azure.com/#view/Microsoft_Azure_Billing/SubscriptionsBlade"
+          }
+        },
+        {
+          "text": "Among the privileged administrator roles, choose **Contributor** and press **Next**."
+        },
+        {
+          "text": "Press **Select members**, search for **flui**, then **Review + assign**."
+        }
+      ],
+      "shows": {
+        "where": "Access control (IAM) › Add role assignment",
+        "rows": [
+          {
+            "name": "Job function roles",
+            "mark": "not"
+          },
+          {
+            "name": "Privileged administrator roles",
+            "value": "Contributor",
+            "mark": "copy"
+          },
+          {
+            "name": "Members",
+            "value": "flui",
+            "mark": "copy"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Choose where in the subscription",
+      "why": "Without a choice, Flui makes a resource group called flui.",
+      "do": [
+        {
+          "text": "Type the name of a resource group only if the servers must go in one you already have."
+        }
+      ],
+      "fields": [
+        "resourceGroup"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "client": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "7c1e0f52-6b1d-4c8e-9f3a-5d2b8e6c41a0"
+    },
+    "tenant": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "b05f3a71-2c94-4e6d-8a17-3f60c1e29d23"
+    },
+    "subscription": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "e94a6d18-7f35-4b02-a6c9-1d84f25e07bc"
+    },
+    "clientSecret": {
+      "mistakes": [
+        {
+          "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+          "says": "This is the Secret ID. Copy the column Value, next to it."
+        },
+        {
+          "pattern": "^\\S{1,19}$",
+          "says": "This is too short to be the whole key."
+        }
+      ]
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open Azure Cloud Shell",
+      "url": "https://shell.azure.com"
+    },
+    "does": "Choose Bash if it asks. The command creates the application, its key, which lasts one year, and its role.",
+    "run": "SUB=$(az account show --query id -o tsv)\naz ad sp create-for-rbac --name flui-$RANDOM --role Contributor --scopes /subscriptions/$SUB\necho \"subscription: $SUB\"",
+    "finds": {
+      "client": "\"appId\":\\s*\"([^\"]+)\"",
+      "clientSecret": "\"password\":\\s*\"([^\"]+)\"",
+      "tenant": "\"tenant\":\\s*\"([^\"]+)\"",
+      "subscription": "subscription:\\s*([0-9a-fA-F-]{36})"
+    },
+    "prints": "{\n  \"appId\": \"7c1e0f52-6b1d-4c8e-9f3a-5d2b8e6c41a0\",\n  \"displayName\": \"flui-12345\",\n  \"password\": \"EXAMPLE-not-a-real-key-000000000000\",\n  \"tenant\": \"b05f3a71-2c94-4e6d-8a17-3f60c1e29d23\"\n}\nsubscription: e94a6d18-7f35-4b02-a6c9-1d84f25e07bc"
+  },
+  "remove": "In App registrations, delete the applications whose name starts with flui."
+}

@@ -21,6 +21,9 @@ const (
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -46,7 +49,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.proxmox.com/", Documentation: "https://pve.proxmox.com/pve-docs/",
 			Credentials: "https://pve.proxmox.com/pve-docs/chapter-pveum.html#pveum_tokens", Support: "https://forum.proxmox.com/"},
-		Connection: contract.ConnectionForm{Kind: "token", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "token", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "address", Label: "Address", ProviderLabel: "Address", Hint: "The one you open Proxmox with, for example https://pve.example.com:8006. Flui has to be able to reach it.",
 				Required: true, Format: contract.FormatURL},
 			{Key: "tokenId", Label: "Token ID", ProviderLabel: "Token ID", Hint: "Proxmox → Datacenter → Permissions → API Tokens → Add. It is written user@realm!name. With Privilege Separation on, give the token its own permission too.",

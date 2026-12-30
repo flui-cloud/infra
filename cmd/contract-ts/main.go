@@ -81,6 +81,7 @@ var enums = map[reflect.Type][]string{
 		"firewall", "address", "ssh_key", "access_key", "identity", "policy"},
 	reflect.TypeFor[contract.OperationState](): {"running", "done", "failed"},
 	reflect.TypeFor[contract.FieldFormat]():    {"text", "multiline", "json", "pem", "url"},
+	reflect.TypeFor[contract.GuideMark]():      {"copy", "not"},
 	reflect.TypeFor[contract.PublicAddress]():  {"none", "fixed"},
 	reflect.TypeFor[contract.Architecture]():   {"x86", "arm"},
 	reflect.TypeFor[contract.AccountKind]():    {"standard", "trial", "unknown"},

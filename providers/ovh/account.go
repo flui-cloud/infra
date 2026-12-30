@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	version    = "0.1.0"
+	version    = "0.2.0"
 	defaultURL = "https://auth.cloud.ovh.net/v3"
 	domain     = "Default"
 )

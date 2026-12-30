@@ -155,6 +155,7 @@ func (s Subject) descriptor(t *testing.T) {
 	if d.ID == "" || d.Name == "" || d.Version == "" || d.Contract != protocol.Version || d.Logo.Data == "" || len(d.Connection.Fields) == 0 {
 		t.Fatalf("incomplete descriptor: %+v", d)
 	}
+	s.guides(t, d.Connection)
 	needs := map[string]bool{"servers.create": d.Servers != nil, "networks.create": d.Networks != nil, "volumes.list": d.Volumes != nil,
 		"dns.set": d.DNS != nil, "objectStorage.issueKey": d.ObjectStorage != nil && d.ObjectStorage.Provisioning == "full", "firewalls.create": d.Firewall.Backend == "managed"}
 	for method, described := range needs {

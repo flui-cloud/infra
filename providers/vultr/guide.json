@@ -1,0 +1,85 @@
+{
+  "needs": "You need the owner of the account, or a user who may manage API access.",
+  "steps": [
+    {
+      "title": "Create the key",
+      "why": "Vultr has one key for each user. It is shown once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Press your name at the top, **Manage User**, then **API Access**.",
+          "link": {
+            "label": "Open Vultr",
+            "url": "https://console.vultr.com/"
+          }
+        },
+        {
+          "text": "Press **Enable API Access** and copy the key."
+        },
+        {
+          "text": "Tick the box and press **Finalize Key Generation**."
+        }
+      ],
+      "shows": {
+        "where": "Manage User › API Access",
+        "rows": [
+          {
+            "name": "Personal Key",
+            "value": "ABCD…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "token"
+      ]
+    },
+    {
+      "title": "Let Flui in",
+      "why": "Vultr answers only the addresses in a list. Without the one of Flui, the check fails.",
+      "do": [
+        {
+          "text": "Under **Access Control List** press **Add IP to Allowlist**."
+        },
+        {
+          "text": "Type **{address}** with prefix **32** and press **Add Subnet**."
+        },
+        {
+          "text": "If **Any IPv4** and **Any IPv6** are on, turn them off after that."
+        }
+      ],
+      "shows": {
+        "where": "API Access › Access Control List",
+        "rows": [
+          {
+            "name": "{address} / 32",
+            "value": "Allowed",
+            "mark": "copy"
+          },
+          {
+            "name": "Any IPv4",
+            "value": "Off"
+          },
+          {
+            "name": "Any IPv6",
+            "value": "Off"
+          }
+        ]
+      }
+    }
+  ],
+  "checks": {
+    "token": {
+      "mistakes": [
+        {
+          "pattern": "\\s",
+          "says": "The key has no spaces. Copy it again."
+        },
+        {
+          "pattern": "^\\S{1,19}$",
+          "says": "This is too short to be the whole key."
+        }
+      ]
+    }
+  },
+  "remove": "Turn off API access for the user in Vultr."
+}

@@ -1,0 +1,123 @@
+{
+  "needs": "You need an account that may create users in IAM.",
+  "steps": [
+    {
+      "title": "Create a user for Flui",
+      "why": "Flui signs in as a user of its own, which you can delete at any time.",
+      "do": [
+        {
+          "text": "Press **Create user** and type **flui** as the name. Leave console access off, press **Next**.",
+          "link": {
+            "label": "Open IAM users",
+            "url": "https://console.aws.amazon.com/iam/home#/users"
+          }
+        },
+        {
+          "text": "Give it the policy **AmazonEC2FullAccess**. It covers servers and what goes with them: disks, networks, load balancers."
+        },
+        {
+          "text": "To see prices in Flui, add the policy **AWSPriceListServiceFullAccess** too."
+        },
+        {
+          "text": "Press **Next**, then **Create user**."
+        }
+      ],
+      "shows": {
+        "where": "Create user › Set permissions",
+        "rows": [
+          {
+            "name": "AmazonEC2FullAccess",
+            "mark": "copy"
+          },
+          {
+            "name": "AWSPriceListServiceFullAccess",
+            "value": "Prices",
+            "mark": "copy"
+          },
+          {
+            "name": "AdministratorAccess",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Create its key",
+      "why": "AWS shows the secret once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Open the user **flui**, then **Security credentials**.",
+          "link": {
+            "label": "Open IAM users",
+            "url": "https://console.aws.amazon.com/iam/home#/users"
+          }
+        },
+        {
+          "text": "Under **Access keys** press **Create access key**, choose **Other**, press **Next** and **Create access key**."
+        },
+        {
+          "text": "Press **Show** and copy the two values."
+        }
+      ],
+      "shows": {
+        "where": "flui › Create access key › Retrieve access keys",
+        "rows": [
+          {
+            "name": "Access key",
+            "value": "AKIA…",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret access key",
+            "value": "wJal…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "accessKeyId",
+        "secretAccessKey"
+      ]
+    }
+  ],
+  "checks": {
+    "accessKeyId": {
+      "pattern": "^AKIA[A-Z0-9]{16}$",
+      "example": "AKIAIOSFODNN7EXAMPLE",
+      "mistakes": [
+        {
+          "pattern": "^ASIA",
+          "says": "This is a temporary key, which stops working within hours. Create an access key for a user."
+        },
+        {
+          "pattern": "^\\d{12}$",
+          "says": "This is the number of the account, not a key."
+        }
+      ]
+    },
+    "secretAccessKey": {
+      "pattern": "^[A-Za-z0-9/+=]{40}$",
+      "example": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      "mistakes": [
+        {
+          "pattern": "^AKIA",
+          "says": "This is the access key ID. The secret is the longer one, next to it."
+        }
+      ]
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open AWS CloudShell",
+      "url": "https://console.aws.amazon.com/cloudshell/home"
+    },
+    "does": "It creates the user, its permissions and its key.",
+    "run": "aws iam create-user --user-name flui > /dev/null\nfor P in AmazonEC2FullAccess AWSPriceListServiceFullAccess; do\n  aws iam attach-user-policy --user-name flui --policy-arn arn:aws:iam::aws:policy/$P\ndone\naws iam create-access-key --user-name flui --output json",
+    "finds": {
+      "accessKeyId": "\"AccessKeyId\":\\s*\"([^\"]+)\"",
+      "secretAccessKey": "\"SecretAccessKey\":\\s*\"([^\"]+)\""
+    },
+    "prints": "{\n    \"AccessKey\": {\n        \"UserName\": \"flui\",\n        \"AccessKeyId\": \"AKIAIOSFODNN7EXAMPLE\",\n        \"Status\": \"Active\",\n        \"SecretAccessKey\": \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\n    }\n}"
+  },
+  "remove": "Delete the user flui in IAM."
+}

@@ -17,6 +17,9 @@ const version = "0.1.0"
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -60,7 +63,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.oracle.com/cloud/", Documentation: "https://docs.oracle.com/iaas/Content/home.htm",
 			Credentials: "https://cloud.oracle.com/identity/domains/my-profile/auth-tokens", Pricing: "https://www.oracle.com/cloud/price-list/", Support: "https://support.oracle.com/"},
-		Connection: contract.ConnectionForm{Kind: "api_key", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "api_key", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "configuration", Label: "Configuration", ProviderLabel: "Configuration file preview",
 				Hint:     "Oracle Cloud console → your profile → Tokens and keys → API keys → Add API key. Download the private key, press Add, and paste here the text that is shown.",
 				Required: true, Format: contract.FormatMultiline},

@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	version     = "0.1.0"
+	version     = "0.2.0"
 	mainRole    = "main"
 	initialUser = "root"
 	patient     = 10 * time.Minute
@@ -45,6 +45,9 @@ func duration(text string) time.Duration {
 
 //go:embed logo.svg
 var logo []byte
+
+//go:embed guide.json
+var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
@@ -90,7 +93,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.vultr.com/", Documentation: "https://docs.vultr.com/",
 			Credentials: "https://docs.vultr.com/platform/api", Pricing: "https://www.vultr.com/pricing/", Support: "https://docs.vultr.com/support"},
-		Connection: contract.ConnectionForm{Kind: "token", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "token", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "token", Label: "API key", ProviderLabel: "API Key", Hint: "Vultr console → your name → Manage User → API Access. Allow the address Flui calls from.",
 				Secret: true, Required: true, Format: contract.FormatText, SavedAs: "apiKey"},
 		}},

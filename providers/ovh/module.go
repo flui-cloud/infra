@@ -15,6 +15,9 @@ import (
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -60,7 +63,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.ovhcloud.com/en/public-cloud/", Documentation: "https://help.ovhcloud.com/csm/en-public-cloud-compute",
 			Pricing: "https://www.ovhcloud.com/en/public-cloud/prices/", Support: "https://help.ovhcloud.com/"},
-		Connection: contract.ConnectionForm{Kind: "user_password", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "user_password", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "username", Label: "OpenStack username", ProviderLabel: "OS_USERNAME", Hint: "OVH Manager → Public Cloud → Users & Roles",
 				Required: true, Format: contract.FormatText, SavedAs: "accessKey"},
 			{Key: "password", Label: "OpenStack password", ProviderLabel: "OS_PASSWORD", Hint: "Set when the OpenStack user was created",

@@ -56,6 +56,7 @@ type ConnectionForm struct {
 	Kind    string            `json:"kind"`
 	Expires bool              `json:"expires"`
 	Fields  []ConnectionField `json:"fields"`
+	Guide   *ConnectionGuide  `json:"guide,omitempty"`
 }
 
 // ConnectionField is one of them. SavedAs names the field an existing

@@ -18,6 +18,9 @@ import (
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -68,7 +71,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://aws.amazon.com/", Documentation: "https://docs.aws.amazon.com/ec2/",
 			Credentials: "https://console.aws.amazon.com/iam/home#/users", Pricing: "https://aws.amazon.com/ec2/pricing/on-demand/", Support: "https://aws.amazon.com/support/"},
-		Connection: contract.ConnectionForm{Kind: "access_key", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "access_key", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "accessKeyId", Label: "Access key ID", ProviderLabel: "AWS_ACCESS_KEY_ID", Hint: "AWS console → IAM → Users → Security credentials",
 				Required: true, Format: contract.FormatText, SavedAs: "accessKey"},
 			{Key: "secretAccessKey", Label: "Secret access key", ProviderLabel: "AWS_SECRET_ACCESS_KEY", Hint: "Shown once, when the access key was created",

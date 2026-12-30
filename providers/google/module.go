@@ -20,6 +20,9 @@ const (
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -64,7 +67,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://cloud.google.com/", Documentation: "https://cloud.google.com/compute/docs",
 			Credentials: "https://console.cloud.google.com/iam-admin/serviceaccounts", Pricing: "https://cloud.google.com/compute/all-pricing", Support: "https://cloud.google.com/support"},
-		Connection: contract.ConnectionForm{Kind: "service_account", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "service_account", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "serviceAccountKey", Label: "Service account key", ProviderLabel: "JSON key",
 				Hint:   "Google Cloud console → IAM and admin → Service accounts → Keys → Add key → JSON. Paste the whole file. The project needs the Compute Engine API turned on.",
 				Secret: true, Required: true, Format: contract.FormatJSON},

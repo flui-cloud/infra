@@ -18,6 +18,9 @@ const version = "0.1.0"
 //go:embed logo.svg
 var logo []byte
 
+//go:embed guide.json
+var guide []byte
+
 // Module is the whole provider.
 func Module() module.Module {
 	return module.New(descriptor(), map[string]protocol.Handler{
@@ -61,7 +64,7 @@ func descriptor() contract.Descriptor {
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://azure.microsoft.com/", Documentation: "https://learn.microsoft.com/azure/virtual-machines/",
 			Credentials: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", Pricing: "https://azure.microsoft.com/pricing/calculator/", Support: "https://azure.microsoft.com/support/"},
-		Connection: contract.ConnectionForm{Kind: "service_account", Fields: []contract.ConnectionField{
+		Connection: contract.ConnectionForm{Kind: "service_account", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "tenant", Label: "Directory ID", ProviderLabel: "Directory (tenant) ID", Hint: "Azure portal → App registrations → New registration. It is on the page of the new application.",
 				Required: true, Format: contract.FormatText},
 			{Key: "client", Label: "Application ID", ProviderLabel: "Application (client) ID", Hint: "On the same page.", Required: true, Format: contract.FormatText},
