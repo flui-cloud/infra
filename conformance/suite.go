@@ -356,6 +356,7 @@ func (s Subject) hasty(t *testing.T, c Creation) {
 			s.clean(t, p, o.Resources)
 			return
 		}
+		time.Sleep(time.Duration(o.RetryAfterMs) * time.Millisecond)
 	}
 	t.Fatal("nothing was made")
 }

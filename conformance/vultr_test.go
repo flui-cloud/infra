@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -157,10 +158,15 @@ func TestVultrReading(t *testing.T) {
 		}
 	})
 	try("SSH keys", func(t *testing.T, c *vultrCase) {
-		k := contract.EnsureSSHKeyParams{Name: "k", PublicKey: "ssh-ed25519 AAAA one"}
+		k := contract.EnsureSSHKeyParams{Name: "k", PublicKey: "ssh-ed25519 AAAA one",
+			Labels: contract.Labels{contract.LabelManagedBy: contract.ManagedByFlui, contract.LabelInstallation: home}}
 		var r contract.EnsureSSHKeyResult
-		if c.told("sshKeys.ensure", k, &r); !r.Created || r.Key.Labels != nil {
+		var l contract.SSHKeysResult
+		if c.told("sshKeys.ensure", k, &r); !r.Created {
 			t.Fatalf("%+v", r)
+		}
+		if c.told("sshKeys.list", nil, &l); len(l.Keys) != 1 || !maps.Equal(l.Keys[0].Labels, k.Labels) {
+			t.Fatalf("a key Flui made does not say so: %+v", l)
 		}
 		k.PublicKey = "ssh-ed25519 AAAA another comment"
 		if c.told("sshKeys.ensure", k, &r); r.Created || c.cloud.Asked("create key") != 1 {
@@ -173,7 +179,6 @@ func TestVultrReading(t *testing.T) {
 		for range 2 {
 			c.told("sshKeys.delete", ref(r.Key.Ref), nil)
 		}
-		var l contract.SSHKeysResult
 		if c.told("sshKeys.list", nil, &l); len(l.Keys) != 0 {
 			t.Fatalf("%+v", l)
 		}

@@ -13,15 +13,8 @@ import (
 	"github.com/flui-cloud/infra/protocol"
 )
 
-// sameKey compares the key itself: what follows it is a comment.
-func sameKey(a, b string) bool {
-	x, y := strings.Fields(a), strings.Fields(b)
-	return len(x) > 1 && len(y) > 1 && x[0] == y[0] && x[1] == y[1]
-}
-
-// A key has a name and nothing else, so its labels are not kept.
 func toKey(k *govultr.SSHKey) contract.SSHKey {
-	return contract.SSHKey{Ref: at(k.ID, ""), Name: k.Name, PublicKey: strings.TrimSpace(k.SSHKey), CreatedAt: moment(k.DateCreated)}
+	return contract.SSHKey{Ref: at(k.ID, ""), Name: k.Name, PublicKey: strings.TrimSpace(k.SSHKey), CreatedAt: moment(k.DateCreated), Labels: module.Signs(k.SSHKey)}
 }
 
 func listKeys(ctx context.Context, c *protocol.Connection, _ module.None) (contract.SSHKeysResult, error) {
@@ -42,7 +35,7 @@ func ensureKey(ctx context.Context, c *protocol.Connection, p contract.EnsureSSH
 	if err != nil {
 		return contract.EnsureSSHKeyResult{}, err
 	}
-	return a.ensure(ctx, p.Name, p.PublicKey)
+	return a.ensure(ctx, p.Name, module.Signed(p.PublicKey, p.Labels))
 }
 
 // ensuring holds one lock for each name of a key: two servers made together
@@ -68,7 +61,7 @@ func (a account) ensure(ctx context.Context, name, publicKey string) (contract.E
 		if k.Name != name {
 			continue
 		}
-		if sameKey(k.SSHKey, publicKey) {
+		if module.SameKey(k.SSHKey, publicKey) {
 			out.Key = toKey(&k)
 			return out, nil
 		}

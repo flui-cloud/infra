@@ -12,12 +12,6 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-// sameKey compares the key itself: what follows it is a comment.
-func sameKey(a, b string) bool {
-	x, y := strings.Fields(a), strings.Fields(b)
-	return len(x) > 1 && len(y) > 1 && x[0] == y[0] && x[1] == y[1]
-}
-
 // ensureIn puts a key in one region and says whether it was missing. OVHcloud
 // keeps keys per region and by name.
 func ensureIn(ctx context.Context, s *openstack.Session, region, name, publicKey string) (bool, error) {
@@ -30,7 +24,7 @@ func ensureIn(ctx context.Context, s *openstack.Session, region, name, publicKey
 	}
 	for _, k := range there {
 		if k.Name == name {
-			if !sameKey(k.PublicKey, publicKey) {
+			if !module.SameKey(k.PublicKey, publicKey) {
 				return false, protocol.Errorf(protocol.Conflict, "Another SSH key named %q already exists in this OVHcloud project.", name)
 			}
 			return false, nil
@@ -39,34 +33,13 @@ func ensureIn(ctx context.Context, s *openstack.Session, region, name, publicKey
 	return true, s.CreateKeyPair(ctx, region, name, publicKey)
 }
 
-// signed writes on a key that Flui made it. OVHcloud keeps no labels on keys,
-// and what follows a key is free text.
-func signed(publicKey string, l contract.Labels) string {
-	for _, name := range []string{contract.LabelManagedBy, contract.LabelInstallation} {
-		if v := l[name]; v != "" && !strings.ContainsAny(v, " \t\r\n") {
-			publicKey = strings.TrimSpace(publicKey) + " " + name + "=" + v
-		}
-	}
-	return publicKey
-}
-
-func marks(publicKey string) contract.Labels {
-	out := contract.Labels{}
-	for i, word := range strings.Fields(publicKey) {
-		if name, v, ok := strings.Cut(word, "="); i > 1 && ok && (name == contract.LabelManagedBy || name == contract.LabelInstallation) {
-			out[name] = v
-		}
-	}
-	return out
-}
-
 func ensureKey(ctx context.Context, c *protocol.Connection, p contract.EnsureSSHKeyParams) (contract.EnsureSSHKeyResult, error) {
 	s, err := open(ctx, c)
 	if err != nil {
 		return contract.EnsureSSHKeyResult{}, err
 	}
 	made, err := module.Everywhere(ctx, usable(s), func(ctx context.Context, region string) (bool, error) {
-		return ensureIn(ctx, s, region, p.Name, signed(p.PublicKey, p.Labels))
+		return ensureIn(ctx, s, region, p.Name, module.Signed(p.PublicKey, p.Labels))
 	})
 	// A key already in one region was there before this call, so it is not
 	// Flui's to delete.
@@ -86,7 +59,7 @@ func listKeys(ctx context.Context, c *protocol.Connection, _ module.None) (contr
 	}
 	for _, k := range slices.Concat(found...) {
 		if !slices.ContainsFunc(out.Keys, func(o contract.SSHKey) bool { return o.Name == k.Name }) {
-			out.Keys = append(out.Keys, contract.SSHKey{Ref: contract.Ref{ID: k.Name}, Name: k.Name, PublicKey: k.PublicKey, Fingerprint: k.Fingerprint, Labels: marks(k.PublicKey)})
+			out.Keys = append(out.Keys, contract.SSHKey{Ref: contract.Ref{ID: k.Name}, Name: k.Name, PublicKey: k.PublicKey, Fingerprint: k.Fingerprint, Labels: module.Signs(k.PublicKey)})
 		}
 	}
 	return out, nil
