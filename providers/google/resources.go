@@ -106,6 +106,19 @@ func findResources(ctx context.Context, c *protocol.Connection, p contract.FindP
 	return out, nil
 }
 
+// kindOf is one the first step already knows.
+func kindOf(t contract.ResourceType) kind {
+	return kinds[slices.IndexFunc(kinds, func(k kind) bool { return k.is == t })]
+}
+
+func leavingOrder() []contract.ResourceType {
+	out := []contract.ResourceType{}
+	for _, k := range kinds {
+		out = append(out, k.is)
+	}
+	return out
+}
+
 type deletion = steps.Op[contract.DeleteResourcesParams, state]
 
 var deleteResources = flow("read", map[string]action[contract.DeleteResourcesParams]{
@@ -119,20 +132,22 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 		return steps.Go("do"), nil
 	},
 	"do": func(ctx context.Context, a account, op *deletion) (steps.Next, error) {
-		for _, k := range kinds {
-			for i := range op.Resources {
-				if op.Resources[i].Type == k.is {
-					return remove(ctx, a, op, k, &op.Resources[i])
+		var all []found
+		return steps.Drain(op, "do", leavingOrder(), func(r *contract.Resource) (steps.Next, error) {
+			if all == nil {
+				var err error
+				if all, err = kindOf(r.Type).find(ctx, a); err != nil {
+					return steps.Next{}, err
 				}
 			}
-		}
-		return steps.Finish(nil), nil
+			return remove(ctx, op, all, r)
+		})
 	},
 })
 
 // remove deletes one thing and goes on once Google no longer shows it.
-func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Resource) (steps.Next, error) {
-	there, err := byID(ctx, r.Ref, string(k.is), func(ctx context.Context) ([]found, error) { return k.find(ctx, a) }, func(f found) thing { return f.thing })
+func remove(ctx context.Context, op *deletion, all []found, r *contract.Resource) (steps.Next, error) {
+	there, err := byID(ctx, r.Ref, string(r.Type), func(context.Context) ([]found, error) { return all, nil }, func(f found) thing { return f.thing })
 	if protocol.Is(err, protocol.NotFound) {
 		if op.Young(r, settle) && !op.State.Asked[r.ID] {
 			return waiting("Waiting for Google Cloud to show what to delete"), nil

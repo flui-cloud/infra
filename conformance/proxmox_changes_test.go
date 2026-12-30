@@ -48,12 +48,26 @@ func TestProxmoxChanges(t *testing.T) {
 			t.Fatalf("%v", c.cloud.Calls)
 		}
 	})
+	try("a server that just came up is not asked to reboot yet", func(t *testing.T, c *proxmoxCase) {
+		s := one(c)
+		f := quickProxmox
+		f.Boots = 900 * time.Millisecond
+		c.cloud.SetFaults(f)
+		for _, to := range []string{"reboot", "off", "on", "reboot"} {
+			c.must("servers.power", contract.PowerParams{Ref: s.Ref, To: to}, nil)
+		}
+		if c.cloud.Asked("post qemu status reboot") != 2 || c.cloud.Asked("post qemu status reset") != 0 {
+			t.Fatalf("%v", c.cloud.Calls)
+		}
+	})
 	try("a reboot that does not happen", func(t *testing.T, c *proxmoxCase) {
 		s := one(c)
 		f := quickProxmox
 		f.Broken = map[string][]string{"qmreboot": {"VM quit/powerdown failed - got timeout"}}
 		c.cloud.SetFaults(f)
-		c.refused(protocol.InvalidRequest, "powerdown failed", "servers.power", contract.PowerParams{Ref: s.Ref, To: "reboot"})
+		if c.must("servers.power", contract.PowerParams{Ref: s.Ref, To: "reboot"}, nil); c.cloud.Asked("post qemu status reboot") != 1 || c.cloud.Asked("post qemu status reset") != 1 {
+			t.Fatalf("%v", c.cloud.Calls)
+		}
 		time.Sleep(1200 * time.Millisecond)
 		f.Broken = map[string][]string{"qmreboot": {"VM is locked (backup)"}}
 		c.cloud.SetFaults(f)

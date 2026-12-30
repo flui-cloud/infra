@@ -57,6 +57,8 @@ type Faults struct {
 	// Forbidden are the calls this application has no right to.
 	Forbidden []string
 	NoPrices  bool
+	// Boots is how long a system does not hear what is asked of it.
+	Boots time.Duration
 	// Trial is a subscription of the free trial, and Off one that is over.
 	Trial, Off bool
 }
@@ -82,6 +84,8 @@ type Cloud struct {
 	// Calls are the changes asked for, in order, and Bodies what they carried.
 	Calls  []string
 	Bodies []M
+	// Missed is how many requests a system could not hear.
+	Missed int
 }
 
 // New is a subscription with a resource group and a network in it.

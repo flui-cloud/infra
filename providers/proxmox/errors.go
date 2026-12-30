@@ -18,6 +18,7 @@ var (
 	missing        = regexp.MustCompile(`(?i)does not exist|no such (vm|task|node)`)
 	busy           = regexp.MustCompile(`(?i)can't lock file|(vm|ct) is locked|got lock request timeout|no quorum|detected modified configuration|checksum mismatch`)
 	taken          = regexp.MustCompile(`(?i)already exists|file exists`)
+	unheard        = regexp.MustCompile(`(?i)powerdown failed`)
 	fetchedAlready = regexp.MustCompile(`(?i)refusing to override existing file`)
 )
 

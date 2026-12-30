@@ -71,26 +71,34 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 		return steps.Go("do"), nil
 	},
 	"do": func(ctx context.Context, a account, op *deletion) (steps.Next, error) {
-		if len(op.Resources) == 0 {
-			return steps.Finish(nil), nil
+		if op.State.Tasks == nil {
+			op.State.Tasks = map[string]string{}
 		}
-		r := &op.Resources[0]
-		s, err := a.server(ctx, r.Ref)
-		if protocol.Is(err, protocol.NotFound) {
-			if op.Young(r, settle) && !op.State.Asked[r.ID] {
-				return waiting("Waiting for Proxmox to show what to delete"), nil
-			}
-			op.State.Task = ""
-			op.Forget(r.Type, r.ID)
-			return steps.Go("do"), nil
-		}
-		if err != nil {
-			return steps.Next{}, err
-		}
-		if s.Labels[contract.LabelInstallation] != op.Installation {
-			return steps.Next{}, foreign(s.id())
-		}
-		op.State.ask(r.ID)
-		return remove(ctx, a, op, s)
+		return steps.Drain(op, "do", []contract.ResourceType{contract.TypeServer}, func(r *contract.Resource) (steps.Next, error) {
+			op.State.Task = op.State.Tasks[r.ID]
+			next, err := removeOne(ctx, a, op, r)
+			op.State.Tasks[r.ID] = op.State.Task
+			return next, err
+		})
 	},
 })
+
+// removeOne takes one server away and goes on once Proxmox no longer shows it.
+func removeOne(ctx context.Context, a account, op *deletion, r *contract.Resource) (steps.Next, error) {
+	s, err := a.server(ctx, r.Ref)
+	if protocol.Is(err, protocol.NotFound) {
+		if op.Young(r, settle) && !op.State.Asked[r.ID] {
+			return waiting("Waiting for Proxmox to show what to delete"), nil
+		}
+		op.Forget(r.Type, r.ID)
+		return steps.Go("do"), nil
+	}
+	if err != nil {
+		return steps.Next{}, err
+	}
+	if s.Labels[contract.LabelInstallation] != op.Installation {
+		return steps.Next{}, foreign(s.id())
+	}
+	op.State.ask(r.ID)
+	return remove(ctx, a, op, s)
+}

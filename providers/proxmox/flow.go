@@ -14,15 +14,23 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-const patient = 30 * time.Minute
+const (
+	patient = 10 * time.Minute
+	// downloading is for the image of the system, over the line of a home.
+	downloading = 30 * time.Minute
+)
 
 // The tests build the module with shorter ones.
 var (
-	paceText   = "3s"
-	settleText = "20s"
+	paceText    = "3s"
+	settleText  = "20s"
+	bootingText = "30s"
 
 	pace   = duration(paceText)
 	settle = duration(settleText)
+	// booting is how long the system of a server may take to come up. Before
+	// that it does not hear that it has to shut down.
+	booting = duration(bootingText)
 )
 
 func duration(text string) time.Duration {
@@ -38,10 +46,12 @@ type state struct {
 	Mark string `json:"mark,omitempty"`
 	Node string `json:"node,omitempty"`
 	// Task is the one to wait for before going on.
-	Task    string `json:"task,omitempty"`
-	Storage string `json:"storage,omitempty"`
-	Images  string `json:"images,omitempty"`
-	Bridge  string `json:"bridge,omitempty"`
+	Task string `json:"task,omitempty"`
+	// Tasks is the same for each of many servers.
+	Tasks   map[string]string `json:"tasks,omitempty"`
+	Storage string            `json:"storage,omitempty"`
+	Images  string            `json:"images,omitempty"`
+	Bridge  string            `json:"bridge,omitempty"`
 	// Since is when the operation began.
 	Since int64           `json:"since,omitempty"`
 	Asked map[string]bool `json:"asked,omitempty"`
@@ -80,8 +90,10 @@ func flow[P any](first string, all map[string]action[P]) protocol.Handler {
 	return steps.Flow[P, state]{Version: version, Format: 1, First: "begin", Steps: named}.Handle
 }
 
-func waiting(doing string) steps.Next {
-	return steps.Wait(pace, patient, doing, protocol.Errorf(protocol.Unavailable, "Proxmox took too long. The last step was: %s.", doing))
+func waiting(doing string) steps.Next { return within(patient, doing) }
+
+func within(limit time.Duration, doing string) steps.Next {
+	return steps.Wait(pace, limit, doing, protocol.Errorf(protocol.Unavailable, "Proxmox took too long. The last step was: %s.", doing))
 }
 
 // quiet is whether nothing is going on that this operation asked for. An answer

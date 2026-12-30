@@ -101,6 +101,9 @@ func Run(t *testing.T, s Subject) {
 			if c.Named {
 				try(t, "name already taken", func(s Subject, t *testing.T) { s.taken(t, c) })
 			}
+			if c.Method == "servers.create" {
+				try(t, "two deleted together", func(s Subject, t *testing.T) { s.together(t, c) })
+			}
 			try(t, "newer bookmark", func(s Subject, t *testing.T) { s.newer(t, c) })
 		})
 	}

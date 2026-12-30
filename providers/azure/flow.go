@@ -14,15 +14,24 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-const patient = 20 * time.Minute
+const (
+	patient = 10 * time.Minute
+	// unheard is longer than Azure waits for a system that missed the request
+	// to stop. It then goes on by itself, and cannot be hurried.
+	unheard = 14 * time.Minute
+)
 
 // The tests build the module with shorter ones.
 var (
-	paceText   = "3s"
-	settleText = "20s"
+	paceText    = "3s"
+	settleText  = "20s"
+	bootingText = "60s"
 
 	pace   = duration(paceText)
 	settle = duration(settleText)
+	// booting is how long the system of a server takes to come up. One asked to
+	// stop before that can miss it, and Azure then waits ten minutes for it.
+	booting = duration(bootingText)
 )
 
 func duration(text string) time.Duration {
@@ -92,8 +101,10 @@ func creating[P any](first string, all map[string]action[P]) protocol.Handler {
 	return flow("begin", all)
 }
 
-func waiting(doing string) steps.Next {
-	return steps.Wait(pace, patient, doing, protocol.Errorf(protocol.Unavailable, "Azure took too long. The last step was: %s.", doing))
+func waiting(doing string) steps.Next { return upTo(patient, doing) }
+
+func upTo(limit time.Duration, doing string) steps.Next {
+	return steps.Wait(pace, limit, doing, protocol.Errorf(protocol.Unavailable, "Azure took too long. The last step was: %s.", doing))
 }
 
 // making is one thing to make. Azure keeps a name to one thing only, so asking

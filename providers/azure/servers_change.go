@@ -14,8 +14,12 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-func (a account) dropServer(ctx context.Context, t thing) error {
-	if t.state == deleting {
+const listening = "Waiting for the system of the server to come up"
+
+// dropServer asks for one read with its view of the moment to go.
+func (a account) dropServer(ctx context.Context, v *armcompute.VirtualMachine) error {
+	t := ofServer(v)
+	if t.state == deleting || comingUp(v) {
 		return nil
 	}
 	_, err := a.vms.BeginDelete(ctx, a.group, t.name, nil)
@@ -34,7 +38,7 @@ var deleteServer = flow("do", map[string]action[contract.RefParams]{
 		if err != nil {
 			return steps.Next{}, err
 		}
-		return waiting("Deleting the server"), a.dropServer(ctx, ofServer(v))
+		return upTo(unheard, "Deleting the server"), a.dropServer(ctx, v)
 	},
 	"parts": func(ctx context.Context, a account, op *steps.Op[contract.RefParams, state]) (steps.Next, error) {
 		_, server := module.Split(op.Params.Ref)
@@ -86,13 +90,16 @@ var power = flow("ask", map[string]action[contract.PowerParams]{
 		case "on":
 			switch now {
 			case "stopping", "deallocating":
-				return waiting("Waiting for the server to stop"), nil
+				return upTo(unheard, "Waiting for the server to stop"), nil
 			case "stopped", "deallocated":
 				_, err = a.vms.BeginStart(ctx, a.group, name, nil)
 			}
 		case "off":
 			// Only turned off, a server goes on being billed: this also gives
 			// back the machine it was on.
+			if comingUp(v) {
+				return waiting(listening), nil
+			}
 			if now != "deallocating" && now != "deallocated" {
 				_, err = a.vms.BeginDeallocate(ctx, a.group, name, nil)
 			}
@@ -105,10 +112,13 @@ var power = flow("ask", map[string]action[contract.PowerParams]{
 					// It is the reboot an earlier try asked for.
 					op.State.ask("reboot")
 				}
-				return waiting("Waiting for the server"), nil
+				return upTo(unheard, "Waiting for the server"), nil
 			}
 			if op.State.Asked["reboot"] {
 				return steps.Go("wait"), nil
+			}
+			if comingUp(v) {
+				return waiting(listening), nil
 			}
 			_, err = a.vms.BeginRestart(ctx, a.group, name, nil)
 			op.State.After = time.Now().Add(2 * pace).UnixMilli()
@@ -125,13 +135,13 @@ var power = flow("ask", map[string]action[contract.PowerParams]{
 		now, state := powerOf(v), ofServer(v).state
 		if op.Params.To == "off" {
 			if now != "deallocated" {
-				return waiting("Waiting for the server to stop"), nil
+				return upTo(unheard, "Waiting for the server to stop"), nil
 			}
 		} else if now != "running" || state != succeeded && state != failed || time.Now().UnixMilli() < op.State.After {
 			if err := lost(op.Params.To, now, v); err != nil {
 				return steps.Next{}, err
 			}
-			return waiting("Waiting for the server to start"), nil
+			return upTo(unheard, "Waiting for the server to start"), nil
 		}
 		out, err := a.fullServer(ctx, v)
 		return steps.Finish(out), err

@@ -101,7 +101,7 @@ var power = creating("ask", map[string]action[contract.PowerParams]{
 		}
 		ask, wait, err := powered(op.Params.To, i)
 		if wait || err != nil {
-			return waiting("Waiting for the server"), err
+			return within(shutting, "Waiting for the server"), err
 		}
 		if ask == "" {
 			return steps.Go("wait"), nil
@@ -121,7 +121,7 @@ var power = creating("ask", map[string]action[contract.PowerParams]{
 			wanted, doing = core.InstanceLifecycleStateStopped, "Waiting for the server to stop"
 		}
 		if i.LifecycleState != wanted || time.Now().UnixMilli() < op.State.After {
-			return waiting(doing), nil
+			return within(shutting, doing), nil
 		}
 		out, err := r.fullServer(ctx, i)
 		return steps.Finish(out), err

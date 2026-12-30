@@ -27,7 +27,7 @@ const (
 	version = "0.1.0"
 	// home answers for the whole account: which regions it has.
 	home     = "us-east-1"
-	patient  = 15 * time.Minute
+	patient  = 10 * time.Minute
 	mainRole = "main"
 	// madeTag is when Flui made something EC2 keeps no date for.
 	madeTag = "flui-created"

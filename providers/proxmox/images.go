@@ -70,7 +70,8 @@ func getImage(ctx context.Context, a account, op *making) (steps.Next, error) {
 		}
 	}
 	if !idle || !asksFirst(a.base+path+file) {
-		return waiting(doing), nil
+		return within(downloading, doing), nil
 	}
-	return asking(ctx, a, op, http.MethodPost, path+"/download-url", url.Values{"content": {forImages}, "filename": {file}, "url": {address}}, doing)
+	_, err = asking(ctx, a, op, http.MethodPost, path+"/download-url", url.Values{"content": {forImages}, "filename": {file}, "url": {address}}, doing)
+	return within(downloading, doing), err
 }

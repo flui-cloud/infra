@@ -154,6 +154,27 @@ func TestWaitEndsAtItsLimit(t *testing.T) {
 	}
 }
 
+func TestALongWaitSaysSo(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f := Flow[params, state]{Version: "1.0.0", Format: 1, First: "wait", Now: func() time.Time { return now },
+		Steps: map[string]Step[params, state]{"wait": func(context.Context, *Op[params, state]) (Next, error) {
+			return Wait(time.Second, 10*time.Minute, "Starting", nil), nil
+		}}}
+	req := &protocol.Request{Params: json.RawMessage(`{}`), Operation: &protocol.Operation{Key: "k", Installation: "i", Attempt: 1}}
+	for _, want := range []string{"Starting", "Starting, which is taking longer than usual"} {
+		out, err := f.Handle(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := out.(Result)
+		if r.Progress != want {
+			t.Fatalf("%q", r.Progress)
+		}
+		req.Operation.Bookmark, _ = json.Marshal(r.Bookmark)
+		now = now.Add(3 * time.Minute)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	for _, c := range []protocol.Code{protocol.Timeout, protocol.Unavailable, protocol.RateLimited} {
 		w := start()

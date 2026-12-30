@@ -231,6 +231,23 @@ func TestAzureServers(t *testing.T) {
 		c.must("servers.delete", ref(before.Ref), nil)
 		c.expect(t, 0)
 	})
+	try("a server that just came up is not asked to stop yet", func(t *testing.T, c *azureCase) {
+		f := quickAzure
+		f.Boots = 100 * time.Millisecond
+		c.cloud.SetFaults(f)
+		var s contract.Server
+		c.must("servers.create", unadorned("one", nil), &s)
+		for _, to := range []string{"reboot", "off", "on", "reboot", "reboot", "off", "on"} {
+			c.must("servers.power", contract.PowerParams{Ref: s.Ref, To: to}, nil)
+		}
+		c.must("servers.delete", ref(s.Ref), nil)
+		made := c.must("servers.create", unadorned("two", nil), nil)
+		c.must("resources.delete", contract.DeleteResourcesParams{Resources: made.Resources}, nil)
+		if c.cloud.Missed != 0 {
+			t.Fatalf("%d requests were missed: %v", c.cloud.Missed, c.cloud.Calls)
+		}
+		c.expect(t, 0)
+	})
 	try("a reboot whose answer is lost is not asked twice", func(t *testing.T, c *azureCase) {
 		var s contract.Server
 		c.must("servers.create", unadorned("one", nil), &s)

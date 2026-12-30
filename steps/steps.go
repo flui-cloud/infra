@@ -80,6 +80,9 @@ func Wait(every, limit time.Duration, progress string, overdue *protocol.Error) 
 	return Next{wait: every, limit: limit, progress: progress, overdue: overdue}
 }
 
+// unusual is when somebody watching wants to know that nothing is stuck.
+const unusual = 2 * time.Minute
+
 // Step does one thing. It makes at most one creating call to the provider.
 type Step[P, S any] func(ctx context.Context, op *Op[P, S]) (Next, error)
 
@@ -186,6 +189,9 @@ func (f Flow[P, S]) answer(op *Op[P, S], next Next) (any, error) {
 			overdue = protocol.Errorf(protocol.Unavailable, "The provider took too long.")
 		}
 		return Result{State: contract.Failed, Resources: op.list(), Error: overdue}, nil
+	}
+	if next.progress != "" && now-op.pos.WaitingFrom > unusual.Milliseconds() {
+		next.progress += ", which is taking longer than usual"
 	}
 	return f.running(op, next.wait, next.progress)
 }

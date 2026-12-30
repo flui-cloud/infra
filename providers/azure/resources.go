@@ -41,7 +41,13 @@ func dropping[T any](drop func(a account, ctx context.Context, t thing) error, o
 
 // kinds are in the order in which things can go: what uses another goes first.
 var kinds = []kind{
-	{contract.TypeServer, finder(account.allServers, ofServer, dropping(account.dropServer, ofServer))},
+	{contract.TypeServer, finder(account.allServers, ofServer, func(a account, ctx context.Context, listed *armcompute.VirtualMachine) error {
+		v, err := a.vm(ctx, value(listed.Name))
+		if err != nil {
+			return module.Gone(err)
+		}
+		return a.dropServer(ctx, v)
+	})},
 	{contract.TypeInterface, finder(account.allCards, ofCard, dropping(account.dropCard, ofCard))},
 	{contract.TypeVolume, finder(account.allVolumes, ofDisk, func(a account, ctx context.Context, d *armcompute.Disk) error {
 		if value(d.ManagedBy) != "" {
@@ -86,6 +92,19 @@ func findResources(ctx context.Context, c *protocol.Connection, p contract.FindP
 	return out, nil
 }
 
+// kindOf is one the first step already knows.
+func kindOf(t contract.ResourceType) kind {
+	return kinds[slices.IndexFunc(kinds, func(k kind) bool { return k.is == t })]
+}
+
+func leavingOrder() []contract.ResourceType {
+	out := []contract.ResourceType{}
+	for _, k := range kinds {
+		out = append(out, k.is)
+	}
+	return out
+}
+
 type deletion = steps.Op[contract.DeleteResourcesParams, state]
 
 var deleteResources = flow("read", map[string]action[contract.DeleteResourcesParams]{
@@ -99,23 +118,21 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 		return steps.Go("do"), nil
 	},
 	"do": func(ctx context.Context, a account, op *deletion) (steps.Next, error) {
-		for _, k := range kinds {
-			for i := range op.Resources {
-				if op.Resources[i].Type == k.is {
-					return remove(ctx, a, op, k, &op.Resources[i])
+		var all []found
+		return steps.Drain(op, "do", leavingOrder(), func(r *contract.Resource) (steps.Next, error) {
+			if all == nil {
+				var err error
+				if all, err = kindOf(r.Type).find(ctx, a); err != nil {
+					return steps.Next{}, err
 				}
 			}
-		}
-		return steps.Finish(nil), nil
+			return remove(ctx, op, all, r)
+		})
 	},
 })
 
 // remove deletes one thing and goes on once Azure no longer shows it.
-func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Resource) (steps.Next, error) {
-	all, err := k.find(ctx, a)
-	if err != nil {
-		return steps.Next{}, err
-	}
+func remove(ctx context.Context, op *deletion, all []found, r *contract.Resource) (steps.Next, error) {
 	_, id := module.Split(r.Ref)
 	at := slices.IndexFunc(all, func(f found) bool { return f.id == id })
 	if at < 0 {
@@ -129,5 +146,5 @@ func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Re
 		return steps.Next{}, foreign(r.ID)
 	}
 	op.State.ask(r.ID)
-	return waiting("Deleting what was made"), all[at].drop(ctx)
+	return upTo(unheard, "Deleting what was made"), all[at].drop(ctx)
 }

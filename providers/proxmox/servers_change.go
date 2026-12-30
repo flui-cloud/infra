@@ -71,9 +71,16 @@ var power = flow("do", map[string]action[contract.PowerParams]{
 		if err != nil {
 			// The reboot was asked for and did not happen.
 			delete(op.State.Asked, "reboot")
+			if to == "reboot" && says(err, unheard) {
+				return reboot(ctx, a, op, s, "/status/reset", url.Values{})
+			}
 			return steps.Next{}, err
 		}
 		if !still {
+			if op.Attempt > 1 {
+				// It may be what an earlier try asked for.
+				op.State.ask("unsure")
+			}
 			return waiting("Waiting for Proxmox to finish something else"), nil
 		}
 		now, err := a.now(ctx, s)
@@ -81,6 +88,9 @@ var power = flow("do", map[string]action[contract.PowerParams]{
 			return steps.Next{}, err
 		}
 		on := now.Status == "running"
+		if to != "on" && on && !rebooted(op, now) && now.up() < booting {
+			return waiting("Waiting for the system of the server to come up"), nil
+		}
 		switch {
 		case to == "on" && !on:
 			return asking(ctx, a, op, http.MethodPost, s.path()+"/status/start", url.Values{}, "Starting the server")
@@ -90,15 +100,19 @@ var power = flow("do", map[string]action[contract.PowerParams]{
 			if !on {
 				return steps.Next{}, protocol.Errorf(protocol.Conflict, "The server is not running, so it cannot be rebooted.")
 			}
-			next, err := asking(ctx, a, op, http.MethodPost, s.path()+"/status/reboot", url.Values{"timeout": {"90"}}, "Rebooting the server")
-			if err == nil {
-				op.State.ask("reboot")
-			}
-			return next, err
+			return reboot(ctx, a, op, s, "/status/reboot", url.Values{"timeout": {"90"}})
 		}
 		return steps.Finish(toServer(s, now)), nil
 	},
 })
+
+func reboot(ctx context.Context, a account, op *powering, s server, how string, form url.Values) (steps.Next, error) {
+	next, err := asking(ctx, a, op, http.MethodPost, s.path()+how, form, "Rebooting the server")
+	if err == nil {
+		op.State.ask("reboot")
+	}
+	return next, err
+}
 
 // rebooted is whether the server started after it was asked to. The answer can
 // have got lost, but not the time it has been on for.
@@ -107,5 +121,6 @@ func rebooted(op *powering, now current) bool {
 		return false
 	}
 	since := time.Since(time.UnixMilli(op.State.Since))
-	return op.State.Asked["reboot"] || time.Duration(now.Uptime.number())*time.Second < since-time.Second
+	lost := op.Params.To == "reboot" && (op.Attempt > 1 || op.State.Asked["unsure"])
+	return op.State.Asked["reboot"] || lost && now.up() < since-time.Second
 }

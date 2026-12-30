@@ -223,7 +223,7 @@ type deleteState struct{}
 var order = []contract.ResourceType{contract.TypeVolume, contract.TypeServer, contract.TypeFirewall,
 	contract.TypeSubnet, contract.TypeNetwork, contract.TypeSSHKey, contract.TypeAccessKey}
 
-// drain deletes the operation's resources one per call.
+// drain deletes the operation's resources.
 func drain[P, S any](ctx context.Context, op *steps.Op[P, S]) (steps.Next, error) {
 	c, err := open(op.Connection)
 	if err != nil {
@@ -234,30 +234,23 @@ func drain[P, S any](ctx context.Context, op *steps.Op[P, S]) (steps.Next, error
 			return steps.Next{}, protocol.Invalid("resources", "This module does not know how to delete a %s.", r.Type)
 		}
 	}
-	for _, t := range order {
-		for i := range op.Resources {
-			r := &op.Resources[i]
-			if r.Type != t {
-				continue
-			}
-			o, err := c.get(ctx, kinds[t], r.ID)
-			if protocol.Is(err, protocol.NotFound) && op.Young(r, Settle) {
-				return steps.Wait(poll, patient, "Waiting for the provider to show "+r.ID, nil), nil
-			}
-			if err == nil {
-				if o.Labels[contract.LabelInstallation] != op.Installation {
-					return steps.Next{}, protocol.Errorf(protocol.InvalidRequest, "%s does not belong to this installation of Flui.", r.ID)
-				}
-				err = c.remove(ctx, kinds[t], r.ID)
-			}
-			if err != nil && !protocol.Is(err, protocol.NotFound) {
-				return steps.Next{}, err
-			}
-			op.Forget(t, r.ID)
-			return steps.Go("do"), nil
+	return steps.Drain(op, "do", order, func(r *contract.Resource) (steps.Next, error) {
+		o, err := c.get(ctx, kinds[r.Type], r.ID)
+		if protocol.Is(err, protocol.NotFound) && op.Young(r, Settle) {
+			return steps.Wait(poll, patient, "Waiting for the provider to show "+r.ID, nil), nil
 		}
-	}
-	return steps.Finish(nil), nil
+		if err == nil {
+			if o.Labels[contract.LabelInstallation] != op.Installation {
+				return steps.Next{}, protocol.Errorf(protocol.InvalidRequest, "%s does not belong to this installation of Flui.", r.ID)
+			}
+			err = c.remove(ctx, kinds[r.Type], r.ID)
+		}
+		if err != nil && !protocol.Is(err, protocol.NotFound) {
+			return steps.Next{}, err
+		}
+		op.Forget(r.Type, r.ID)
+		return steps.Go("do"), nil
+	})
 }
 
 var deleteResources = flow("read", map[string]steps.Step[contract.DeleteResourcesParams, deleteState]{

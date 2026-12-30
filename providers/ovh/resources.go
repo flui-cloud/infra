@@ -117,14 +117,7 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 		return steps.Go("do"), nil
 	},
 	"do": func(ctx context.Context, s *openstack.Session, op *deletion) (steps.Next, error) {
-		for _, t := range order {
-			for i := range op.Resources {
-				if op.Resources[i].Type == t {
-					return remove(ctx, s, op, &op.Resources[i])
-				}
-			}
-		}
-		return steps.Finish(nil), nil
+		return steps.Drain(op, "do", order, func(r *contract.Resource) (steps.Next, error) { return remove(ctx, s, op, r) })
 	},
 })
 

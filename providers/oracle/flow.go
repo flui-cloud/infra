@@ -11,9 +11,12 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-// patient is longer than the quarter of an hour a server has to shut down by
-// itself.
-const patient = 20 * time.Minute
+const (
+	patient = 10 * time.Minute
+	// shutting is longer than the quarter of an hour a system has to shut down
+	// by itself. Oracle refuses to force one that is already doing it.
+	shutting = 16 * time.Minute
+)
 
 // The tests build the module with shorter ones.
 var (
@@ -108,8 +111,10 @@ func creating[P any](first string, all map[string]action[P]) protocol.Handler {
 	return flow("begin", all)
 }
 
-func waiting(doing string) steps.Next {
-	return steps.Wait(pace, patient, doing, protocol.Errorf(protocol.Unavailable, "Oracle Cloud took too long. The last step was: %s.", doing))
+func waiting(doing string) steps.Next { return within(patient, doing) }
+
+func within(limit time.Duration, doing string) steps.Next {
+	return steps.Wait(pace, limit, doing, protocol.Errorf(protocol.Unavailable, "Oracle Cloud took too long. The last step was: %s.", doing))
 }
 
 // notNow is the wait for a refusal that passes by itself.

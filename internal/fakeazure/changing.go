@@ -329,6 +329,7 @@ func (c *Cloud) remove(t *thing) (int, any, *Failure) {
 	}
 	switch t.kind {
 	case servers:
+		c.deaf(t)
 		t.turn("Deleting", func() { c.away(t, true) })
 		return 202, nil, nil
 	case cards:

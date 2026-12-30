@@ -31,7 +31,7 @@ var asked = []string{
 	"POST /nodes/{node}/qemu", "GET /nodes/{node}/qemu/{vmid}/config", "POST /nodes/{node}/qemu/{vmid}/config",
 	"PUT /nodes/{node}/qemu/{vmid}/resize", "DELETE /nodes/{node}/qemu/{vmid}", "GET /nodes/{node}/qemu/{vmid}/status/current",
 	"POST /nodes/{node}/qemu/{vmid}/status/start", "POST /nodes/{node}/qemu/{vmid}/status/stop",
-	"POST /nodes/{node}/qemu/{vmid}/status/shutdown", "POST /nodes/{node}/qemu/{vmid}/status/reboot",
+	"POST /nodes/{node}/qemu/{vmid}/status/shutdown", "POST /nodes/{node}/qemu/{vmid}/status/reboot", "POST /nodes/{node}/qemu/{vmid}/status/reset",
 }
 
 // shape is one value in the description, or many.

@@ -23,7 +23,7 @@ const (
 	version     = "0.1.0"
 	mainRole    = "main"
 	initialUser = "root"
-	patient     = 15 * time.Minute
+	patient     = 10 * time.Minute
 )
 
 // The tests build the module with shorter ones.

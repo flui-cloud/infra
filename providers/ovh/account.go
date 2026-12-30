@@ -41,7 +41,7 @@ var (
 	calm = duration(calmText)
 )
 
-const patient = 15 * time.Minute
+const patient = 10 * time.Minute
 
 func duration(text string) time.Duration {
 	d, err := time.ParseDuration(text)

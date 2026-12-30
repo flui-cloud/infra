@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
@@ -28,6 +29,20 @@ func powerOf(v *armcompute.VirtualMachine) string {
 		}
 	}
 	return ""
+}
+
+// comingUp is whether the server started so recently that its system may not
+// listen yet.
+func comingUp(v *armcompute.VirtualMachine) bool {
+	if powerOf(v) != "running" {
+		return false
+	}
+	for _, s := range orNew(orNew(v.Properties).InstanceView).Statuses {
+		if strings.HasPrefix(value(s.Code), "ProvisioningState/") && s.Time != nil {
+			return time.Since(*s.Time).Abs() < booting
+		}
+	}
+	return false
 }
 
 func statusOf(v *armcompute.VirtualMachine) (contract.ServerStatus, string) {

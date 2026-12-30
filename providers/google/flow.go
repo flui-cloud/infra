@@ -11,7 +11,7 @@ import (
 	"github.com/flui-cloud/infra/steps"
 )
 
-const patient = 15 * time.Minute
+const patient = 10 * time.Minute
 
 // The tests build the module with shorter ones.
 var (

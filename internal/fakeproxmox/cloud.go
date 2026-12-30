@@ -50,6 +50,8 @@ type Faults struct {
 	// NoImport is a Proxmox as it is after its installation, and More one with
 	// more storages than the usual.
 	NoImport, More bool
+	// Boots is how long a system does not hear that it has to shut down.
+	Boots time.Duration
 }
 
 type machine struct {

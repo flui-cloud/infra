@@ -20,7 +20,7 @@ func (w proxmoxWorld) SetFaults(f Faults) {
 }
 
 // hastyProxmox makes the module wait milliseconds where Proxmox needs seconds.
-var hastyProxmox = map[string]string{"paceText": "10ms", "settleText": "400ms"}
+var hastyProxmox = map[string]string{"paceText": "10ms", "settleText": "400ms", "bootingText": "1s"}
 
 var quickProxmox = fakeproxmox.Faults{Ready: 20 * time.Millisecond}
 

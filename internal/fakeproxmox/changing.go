@@ -43,7 +43,12 @@ func (c *Cloud) write(call string, sent url.Values) (any, *Failure) {
 		if !m.on {
 			return nil, &Failure{500, fmt.Sprintf("VM %d not running", vmid)}
 		}
+		if time.Since(m.started) < c.faults.Boots {
+			c.faults.Broken = map[string][]string{"qmreboot": {"VM quit/powerdown failed - got timeout"}}
+		}
 		return c.begin("qmreboot", node, vmid, func() { m.started = time.Now() }), nil
+	case "post qemu status reset":
+		return c.begin("qmreset", node, vmid, nil), nil
 	}
 	return nil, &Failure{501, "not simulated: " + call}
 }

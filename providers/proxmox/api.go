@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/flui-cloud/infra/protocol"
 	"github.com/flui-cloud/infra/rest"
@@ -152,6 +153,8 @@ type current struct {
 	Uptime plain  `json:"uptime"`
 }
 
+func (c current) up() time.Duration { return time.Duration(c.Uptime.number()) * time.Second }
+
 func (a account) current(ctx context.Context, t thing) (current, error) {
 	return read[current](ctx, a, t.path()+"/status/current", nil)
 }
@@ -222,7 +225,7 @@ func (a account) ended(ctx context.Context, node, upid string) (bool, error) {
 }
 
 var sorts = map[string]string{"download": "was downloading the image", "qmcreate": "was making the server", "qmconfig": "was making the disks", "resize": "was enlarging a disk",
-	"qmstart": "was starting the server", "qmstop": "was stopping the server", "qmshutdown": "was stopping the server", "qmreboot": "was rebooting the server", "qmdestroy": "was deleting the server"}
+	"qmstart": "was starting the server", "qmstop": "was stopping the server", "qmshutdown": "was stopping the server", "qmreboot": "was rebooting the server", "qmreset": "was rebooting the server", "qmdestroy": "was deleting the server"}
 
 func doing(kind string) string {
 	if text := sorts[kind]; text != "" {

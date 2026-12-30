@@ -222,6 +222,19 @@ func (s *deleteState) ask(id string) {
 	s.Asked[id] = true
 }
 
+// kindOf is one the first step already knows.
+func kindOf(t contract.ResourceType) kind {
+	return kinds[slices.IndexFunc(kinds, func(k kind) bool { return k.is == t })]
+}
+
+func leavingOrder() []contract.ResourceType {
+	out := []contract.ResourceType{}
+	for _, k := range kinds {
+		out = append(out, k.is)
+	}
+	return out
+}
+
 type deletion = steps.Op[contract.DeleteResourcesParams, deleteState]
 
 var deleteResources = flow("read", map[string]action[contract.DeleteResourcesParams, deleteState]{
@@ -235,14 +248,7 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 		return steps.Go("do"), nil
 	},
 	"do": func(ctx context.Context, a account, op *deletion) (steps.Next, error) {
-		for _, k := range kinds {
-			for i := range op.Resources {
-				if op.Resources[i].Type == k.is {
-					return remove(ctx, a, op, k, &op.Resources[i])
-				}
-			}
-		}
-		return steps.Finish(nil), nil
+		return steps.Drain(op, "do", leavingOrder(), func(r *contract.Resource) (steps.Next, error) { return remove(ctx, a, op, kindOf(r.Type), r) })
 	},
 })
 

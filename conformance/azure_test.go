@@ -21,7 +21,7 @@ func (w azureWorld) SetFaults(f Faults) {
 }
 
 // hastyAzure makes the module wait milliseconds where Azure needs seconds.
-var hastyAzure = map[string]string{"paceText": "10ms", "settleText": "400ms"}
+var hastyAzure = map[string]string{"paceText": "10ms", "settleText": "400ms", "bootingText": "150ms"}
 
 func signedIn() *protocol.Connection {
 	return &protocol.Connection{ID: "c1", Secrets: map[string]string{"clientSecret": fakeazure.Secret},

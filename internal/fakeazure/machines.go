@@ -11,7 +11,7 @@ import (
 var images = []string{"ubuntu-24_04-lts/server", "ubuntu-24_04-lts/server-arm64", "0001-com-ubuntu-server-jammy/22_04-lts-gen2", "0001-com-ubuntu-server-jammy/22_04-lts-arm64"}
 
 func view(state, power, message string) M {
-	return M{"statuses": []any{M{"code": "ProvisioningState/" + state, "message": message}, M{"code": "PowerState/" + power}}}
+	return M{"statuses": []any{M{"code": "ProvisioningState/" + state, "message": message, "time": time.Now().UTC().Format(time.RFC3339Nano)}, M{"code": "PowerState/" + power}}}
 }
 
 func zoneOf(f M) string {
@@ -132,6 +132,22 @@ func (c *Cloud) away(t *thing, parts bool) {
 	c.drop(t)
 }
 
+// deaf counts what is asked of a system that is still coming up: the real one
+// can miss it, and then Azure takes ten minutes.
+func (c *Cloud) deaf(t *thing) {
+	view := fields(t.p()["instanceView"])
+	up := false
+	for _, s := range list(view["statuses"]) {
+		up = up || fields(s)["code"] == "PowerState/running"
+	}
+	for _, s := range list(view["statuses"]) {
+		at, err := time.Parse(time.RFC3339Nano, text(fields(s)["time"]))
+		if up && err == nil && time.Since(at) < c.faults.Boots {
+			c.Missed++
+		}
+	}
+}
+
 func (c *Cloud) act(t *thing, what string, body M) (int, any, *Failure) {
 	set := func(power string) func() { return func() { t.p()["instanceView"] = view("succeeded", power, "") } }
 	switch strings.ToLower(what) {
@@ -139,9 +155,11 @@ func (c *Cloud) act(t *thing, what string, body M) (int, any, *Failure) {
 		set("starting")()
 		t.turn("Updating", c.outcome(t, "running", "deallocated"))
 	case "deallocate":
+		c.deaf(t)
 		set("deallocating")()
 		t.turn("Updating", set("deallocated"))
 	case "restart":
+		c.deaf(t)
 		t.turn("Updating", set("running"))
 	case "attachdetachdatadisks":
 		store := fields(t.p()["storageProfile"])
