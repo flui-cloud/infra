@@ -112,7 +112,7 @@
       "url": "https://console.aws.amazon.com/cloudshell/home"
     },
     "does": "It creates the user, its permissions and its key.",
-    "run": "aws iam create-user --user-name flui > /dev/null\nfor P in AmazonEC2FullAccess AWSPriceListServiceFullAccess; do\n  aws iam attach-user-policy --user-name flui --policy-arn arn:aws:iam::aws:policy/$P\ndone\naws iam create-access-key --user-name flui --output json",
+    "run": "aws iam create-user --user-name flui > /dev/null\nfor P in AmazonEC2FullAccess AWSPriceListServiceFullAccess; do\n  aws iam attach-user-policy --user-name flui --policy-arn arn:aws:iam::aws:policy/$P\ndone\nif [ \"$(aws iam list-access-keys --user-name flui --query 'length(AccessKeyMetadata)' --output text)\" = 2 ]; then\n  echo \"The user flui already has two keys, the most AWS allows. In IAM, delete the one nobody uses and run this again.\"\nelse\n  aws iam create-access-key --user-name flui --output json\nfi",
     "finds": {
       "accessKeyId": "\"AccessKeyId\":\\s*\"([^\"]+)\"",
       "secretAccessKey": "\"SecretAccessKey\":\\s*\"([^\"]+)\""
