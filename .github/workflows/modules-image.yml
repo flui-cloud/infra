@@ -1,4 +1,4 @@
-name: Publish the provider modules image
+name: Publish the provider modules images
 
 on:
   push:
@@ -8,13 +8,20 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE_NAME: ghcr.io/flui-cloud/provider-modules
-
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: provider-modules
+            file: modules.Dockerfile
+          - image: certificate-webhook
+            file: certificate-webhook/Dockerfile
+    env:
+      IMAGE_NAME: ghcr.io/flui-cloud/${{ matrix.image }}
     permissions:
       contents: read
       packages: write
@@ -25,7 +32,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: "**/go.sum"
       - run: go test ./...
+      - run: go test ./...
+        working-directory: certificate-webhook
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -38,7 +48,7 @@ jobs:
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          file: modules.Dockerfile
+          file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ env.IMAGE_NAME }}:${{ steps.name.outputs.tag }}
@@ -47,7 +57,7 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: "v3.1.6"
-      - name: Sign it, and say what Flui's Dockerfile has to name
+      - name: Sign it, and say what Flui has to name
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           TAG: ${{ steps.name.outputs.tag }}

@@ -1,0 +1,56 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: flui-certificate-webhook-selfsigned
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/name: flui-certificate-webhook
+    app.kubernetes.io/managed-by: flui-cloud
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: flui-certificate-webhook-ca
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/name: flui-certificate-webhook
+    app.kubernetes.io/managed-by: flui-cloud
+spec:
+  secretName: flui-certificate-webhook-ca
+  duration: 43800h
+  issuerRef:
+    name: flui-certificate-webhook-selfsigned
+  commonName: ca.flui-certificate-webhook.cert-manager
+  isCA: true
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: flui-certificate-webhook-ca
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/name: flui-certificate-webhook
+    app.kubernetes.io/managed-by: flui-cloud
+spec:
+  ca:
+    secretName: flui-certificate-webhook-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: flui-certificate-webhook-tls
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/name: flui-certificate-webhook
+    app.kubernetes.io/managed-by: flui-cloud
+spec:
+  secretName: flui-certificate-webhook-tls
+  duration: 8760h
+  issuerRef:
+    name: flui-certificate-webhook-ca
+  dnsNames:
+    - flui-certificate-webhook
+    - flui-certificate-webhook.cert-manager
+    - flui-certificate-webhook.cert-manager.svc

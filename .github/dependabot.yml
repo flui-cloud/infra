@@ -22,6 +22,16 @@ updates:
         patterns: ["github.com/oracle/*"]
       azure:
         patterns: ["github.com/Azure/*"]
+  - package-ecosystem: gomod
+    directory: /certificate-webhook
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      kubernetes:
+        patterns: ["github.com/cert-manager/*", "k8s.io/*", "sigs.k8s.io/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -33,7 +43,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /
+    directories: ["/", "/certificate-webhook"]
     schedule:
       interval: weekly
     commit-message:

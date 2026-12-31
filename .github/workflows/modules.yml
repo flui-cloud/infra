@@ -22,11 +22,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: "**/go.sum"
       - run: test -z "$(gofmt -l .)"
       - run: go mod tidy -diff
       - run: go vet ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go test -race ./...
+      # A Go module of its own, which the commands above leave out.
+      - run: |
+          go mod tidy -diff
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+          go test -race ./...
+        working-directory: certificate-webhook
       # The price list has no library. This says when OVHcloud changes it.
       - if: github.event_name == 'schedule'
         run: |

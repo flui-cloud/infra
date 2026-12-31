@@ -46,6 +46,13 @@ func (r *redactor) learn(c *Connection) {
 	}
 }
 
+// Redact removes the secrets of a connection from a text.
+func Redact(c *Connection, text string) string {
+	r := newRedactor()
+	r.learn(c)
+	return string(r.clean([]byte(text)))
+}
+
 // forms lists the ways a secret can show up in a message: as it is, escaped in
 // JSON, escaped in a URL, encoded in base64, or one line at a time.
 func forms(secret string) []string {
