@@ -90,7 +90,7 @@ func (a account) empty(ctx context.Context, op *making) (*contract.Resource, err
 		form.Set(k, v)
 	}
 	for range inARow {
-		lines, err := a.lines(ctx, op.Params)
+		lines, err := a.lines(ctx, op)
 		if err != nil {
 			return nil, err
 		}

@@ -48,7 +48,7 @@ func plan(ctx context.Context, a account, op *making) (steps.Next, error) {
 	if len(p.Networks) > 0 {
 		err = unused(all, p.Networks[0].Address.IP)
 	} else {
-		_, err = a.lines(ctx, p)
+		_, err = a.lines(ctx, op)
 	}
 	if err != nil {
 		return steps.Next{}, err

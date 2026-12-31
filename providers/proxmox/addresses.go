@@ -61,9 +61,9 @@ func poolOf(addresses, gateway, dns string) (*pool, error) {
 	return p, nil
 }
 
-func (p *pool) free(all []server) (*contract.AssignedAddress, error) {
+func (p *pool) free(all []server, promised func(ip string) bool) (*contract.AssignedAddress, error) {
 	for ip := p.from; !p.to.Less(ip); ip = ip.Next() {
-		if unused(all, ip.String()) == nil {
+		if unused(all, ip.String()) == nil && !promised(ip.String()) {
 			return &contract.AssignedAddress{IP: ip.String(), Prefix: p.prefix, Gateway: p.gateway, DNS: p.dns}, nil
 		}
 	}
@@ -71,23 +71,29 @@ func (p *pool) free(all []server) (*contract.AssignedAddress, error) {
 }
 
 // lines is the network of a new server: the address asked for, or a free one.
-func (a account) lines(ctx context.Context, p contract.CreateServerParams) (url.Values, error) {
+func (a account) lines(ctx context.Context, op *making) (url.Values, error) {
+	p := op.Params
 	if len(p.Networks) > 0 {
 		return addressFor(p)
 	}
 	if a.pool == nil {
 		return nil, protocol.Invalid("addresses", "The connection to Proxmox does not say which addresses are free for servers.")
 	}
-	all, err := a.ours(ctx)
-	if err != nil {
-		return nil, err
-	}
-	free, err := a.pool.free(all)
+	free, err := promised.choose(ctx, a, op.State.Mark)
 	if err != nil {
 		return nil, err
 	}
 	p.Networks = []contract.ServerNetwork{{Address: free}}
 	return addressFor(p)
+}
+
+// before is whether a server keeps an address that another one has too.
+func (a account) before(ctx context.Context, one, other server) (bool, error) {
+	if one.Number < other.Number {
+		return true, nil
+	}
+	now, err := a.now(ctx, one)
+	return err == nil && now.Status == "running", err
 }
 
 // apart gives a server about to start another address, when one that is on, or
@@ -107,16 +113,12 @@ func (a account) apart(ctx context.Context, op *making, s server) (url.Values, e
 		if other.Number == s.Number || with["ip"] != own["ip"] {
 			continue
 		}
-		if other.Number > s.Number {
-			now, err := a.now(ctx, other)
-			if err != nil {
-				return nil, err
-			}
-			if now.Status != "running" {
-				continue
-			}
+		if first, err := a.before(ctx, other, s); err != nil {
+			return nil, err
+		} else if !first {
+			continue
 		}
-		free, err := a.pool.free(all)
+		free, err := promised.choose(ctx, a, s.ID)
 		if err != nil {
 			return nil, err
 		}
