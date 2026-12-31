@@ -76,10 +76,8 @@ func (f fixture) place(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(self)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(home, "flui-provider-"+f.id), raw, 0o755)
-	}
+	// Not a copy: Linux refuses to run a file another test's child still holds open for writing.
+	err = os.Link(self, filepath.Join(home, "flui-provider-"+f.id))
 	if err == nil {
 		err = os.WriteFile(filepath.Join(home, "descriptor.json"), []byte(f.descriptor), 0o644)
 	}
