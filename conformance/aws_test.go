@@ -246,7 +246,7 @@ func TestAWSBehaviour(t *testing.T) {
 			t.Fatalf("%+v", m)
 		}
 		var p contract.PricesResult
-		if c.told("catalogue.prices", contract.PricesParams{Location: "eu-south-1"}, &p); p.VolumePerGbMonth.Net != "0.0924" {
+		if c.told("catalogue.prices", contract.PricesParams{Location: "eu-south-1"}, &p); p.VolumePerGbMonth.Net != "0.0924" || p.AddressPerHour.Net != "0.005" {
 			t.Fatalf("%+v", p)
 		}
 	})

@@ -66,7 +66,7 @@ func TestOracle(t *testing.T) {
 			}},
 			{Method: "firewalls.create", Named: true, Things: 1, Params: oracleFirewall, Usable: func(value json.RawMessage) bool {
 				var f contract.Firewall
-				return json.Unmarshal(value, &f) == nil && len(f.Rules) == 2 && len(f.Rules[0].Peers)+len(f.Rules[1].Peers) == 3
+				return json.Unmarshal(value, &f) == nil && len(f.Rules) == 2 && len(f.Rules[0].Peers)+len(f.Rules[1].Peers) == 2
 			}},
 		},
 	})

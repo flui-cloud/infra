@@ -162,6 +162,10 @@ func TestAzureServers(t *testing.T) {
 			}))
 		}
 		c.refused(protocol.Capacity, "does not give this machine", "servers.create", unadorned("node", func(p *contract.CreateServerParams) { p.Machine = "Standard_E2as_v5" }))
+		tight := quickAzure
+		tight.May = map[string]int{"cores": 1}
+		c.cloud.SetFaults(tight)
+		c.refused(protocol.Quota, "of every kind together", "servers.create", unadorned("node", nil))
 		if c.cloud.Asked("put virtualMachines")+c.cloud.Asked("put publicIPAddresses")+c.cloud.Asked("put disks") != 0 {
 			t.Fatal("something was made")
 		}

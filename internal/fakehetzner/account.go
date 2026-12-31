@@ -123,7 +123,7 @@ func (a *Account) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if kind == "pricing" {
 		_ = json.NewEncoder(w).Encode(M{"pricing": M{"currency": "EUR", "vat_rate": "19.00", "volume": M{"price_per_gb_month": amounts("0.0440", "0.0524")},
 			"primary_ips": []M{{"type": "ipv6", "prices": []M{{"location": "fsn1", "price_hourly": amounts("0", "0")}}},
-				{"type": "ipv4", "prices": []M{{"location": "fsn1", "price_hourly": amounts("0.0008", "0.00095")}}}},
+				{"type": "ipv4", "prices": []M{{"location": "fsn1", "price_hourly": amounts("0.0008", "0.00095"), "price_monthly": amounts("0.5000", "0.5950")}}}},
 			"server_types": a.Lists["server_types"]}})
 		return
 	}

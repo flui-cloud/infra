@@ -188,6 +188,18 @@ func TestAzureReading(t *testing.T) {
 			t.Fatalf("%+v %+v %+v", p.VolumePerGbMonth, p.OutboundTrafficPer, p.AddressPerHour)
 		}
 	})
+	try("machines this subscription may not have", func(t *testing.T, c *azureCase) {
+		f := quickAzure
+		f.May = map[string]int{"Standard_B2s": 0, "Standard_B2pls_v2": 10}
+		c.cloud.SetFaults(f)
+		var l contract.MachinesResult
+		c.told("catalogue.machines", contract.MachinesParams{Location: "italynorth"}, &l)
+		for _, m := range l.Machines {
+			if m.ID == "Standard_B2s" && (m.Offers[0].Orderable || !strings.Contains(m.Offers[0].Reason, "Quotas")) || m.ID == "Standard_B2pls_v2" && !m.Offers[0].Orderable {
+				t.Fatalf("%+v", m)
+			}
+		}
+	})
 	try("without prices", func(t *testing.T, c *azureCase) {
 		f := quickAzure
 		f.NoPrices = true

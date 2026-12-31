@@ -91,6 +91,7 @@ func otherPrices(ctx context.Context, c *protocol.Connection, p contract.PricesP
 		for _, one := range a.Pricings {
 			if a.Type == "ipv4" && out.AddressPerHour == nil && (p.Location == "" || p.Location == one.Location) {
 				out.AddressPerHour = money(one.Hourly.Net, one.Hourly.Gross)
+				out.AddressPerMonth = money(one.Monthly.Net, one.Monthly.Gross)
 			}
 		}
 	}

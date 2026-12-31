@@ -101,9 +101,12 @@ type Machine struct {
 	Offers          []Offer      `json:"offers"`
 }
 
+// Disk is the one of the system. SmallestGb is the least the provider makes,
+// where a person chooses its size.
 type Disk struct {
-	Gb   int    `json:"gb"`
-	Kind string `json:"kind"`
+	Gb         int    `json:"gb"`
+	SmallestGb int    `json:"smallestGb,omitempty"`
+	Kind       string `json:"kind"`
 }
 
 type Deprecation struct {
@@ -129,10 +132,14 @@ type PricesParams struct {
 	Location string `json:"location,omitempty"`
 }
 
+// PricesResult is what one location charges beside the machines. The address is
+// the public one a server is born with, and a system disk that is billed costs
+// what a volume does.
 type PricesResult struct {
 	VATRate            string `json:"vatRate,omitempty"`
 	VolumePerGbMonth   *Money `json:"volumePerGbMonth,omitempty"`
 	AddressPerHour     *Money `json:"addressPerHour,omitempty"`
+	AddressPerMonth    *Money `json:"addressPerMonth,omitempty"`
 	OutboundTrafficPer *Money `json:"outboundTrafficPerGb,omitempty"`
 }
 

@@ -48,6 +48,7 @@ type account struct {
 	vms       *armcompute.VirtualMachinesClient
 	disks     *armcompute.DisksClient
 	skus      *armcompute.ResourceSKUsClient
+	usage     *armcompute.UsageClient
 	cards     *armnetwork.InterfacesClient
 	addresses *armnetwork.PublicIPAddressesClient
 	walls     *armnetwork.SecurityGroupsClient
@@ -124,7 +125,7 @@ func (a account) connect(by azcore.TokenCredential, endpoint string) (account, e
 		o.Cloud = cloud.Configuration{Services: map[cloud.ServiceName]cloud.ServiceConfiguration{cloud.ResourceManager: {Endpoint: endpoint, Audience: manager}}}
 		o.InsecureAllowCredentialWithHTTP = true
 	}
-	var all [11]error
+	var all [12]error
 	a.vms, all[0] = armcompute.NewVirtualMachinesClient(a.subscription, by, o)
 	a.disks, all[1] = armcompute.NewDisksClient(a.subscription, by, o)
 	a.skus, all[2] = armcompute.NewResourceSKUsClient(a.subscription, by, o)
@@ -136,6 +137,7 @@ func (a account) connect(by azcore.TokenCredential, endpoint string) (account, e
 	a.groups, all[8] = armresources.NewResourceGroupsClient(a.subscription, by, o)
 	a.services, all[9] = armresources.NewProvidersClient(a.subscription, by, o)
 	a.about, all[10] = armsubscriptions.NewClient(by, o)
+	a.usage, all[11] = armcompute.NewUsageClient(a.subscription, by, o)
 	return a, errors.Join(all[:]...)
 }
 

@@ -86,7 +86,7 @@ func descriptor() contract.Descriptor {
 		// In Azure a firewall is in a region: the network says which.
 		Firewall: contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:  &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
-		Billing:  &contract.BillingRules{Currency: currency, Cycle: "hourly"},
+		Billing:  &contract.BillingRules{Currency: currency, Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
 	}
 	for i := range places {
 		p := &places[i]

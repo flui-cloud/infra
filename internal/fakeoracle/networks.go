@@ -162,7 +162,7 @@ func (c *Cloud) firewalls() {
 	}))
 	c.change("POST networkSecurityGroups/{id}/actions/addSecurityRules", "add rules", c.of("networksecuritygroup", func(t *thing, _ *http.Request, body M) *Failure {
 		all := list(body["securityRules"])
-		if refused := checked(t, all); refused != nil {
+		if refused := c.checked(t, all); refused != nil {
 			return refused
 		}
 		if len(c.where("rule", "group", t.id))+len(all) > 120 {
@@ -179,7 +179,7 @@ func (c *Cloud) firewalls() {
 	}))
 	c.change("POST networkSecurityGroups/{id}/actions/updateSecurityRules", "change rules", c.of("networksecuritygroup", func(t *thing, _ *http.Request, body M) *Failure {
 		all := list(body["securityRules"])
-		if refused := checked(t, all); refused != nil {
+		if refused := c.checked(t, all); refused != nil {
 			return refused
 		}
 		return c.each(t, all, func(one any) any { return fields(one)["id"] }, func(had *thing, one any) { had.f["rule"] = one })
@@ -211,7 +211,7 @@ func (c *Cloud) each(g *thing, all []any, id func(any) any, do func(had *thing, 
 	return nil
 }
 
-func checked(g *thing, all []any) *Failure {
+func (c *Cloud) checked(g *thing, all []any) *Failure {
 	if g.state() != "AVAILABLE" {
 		return busy(g)
 	}
@@ -223,6 +223,9 @@ func checked(g *thing, all []any) *Failure {
 		p, err := netip.ParsePrefix(text(r["source"]))
 		if err != nil || p != p.Masked() || r["direction"] != "INGRESS" || r["sourceType"] != "CIDR_BLOCK" || len(text(r["description"])) > 255 {
 			return invalid("The rule is not valid")
+		}
+		if n := c.get("vcn", text(g.f["vcnId"])); p.Addr().Is6() && (n == nil || len(list(n.f["ipv6CidrBlocks"])) == 0) {
+			return invalid("VCN " + text(g.f["vcnId"]) + " is not applicable for IPv6 security rule CIDR " + p.String() + ".")
 		}
 		if (r["tcpOptions"] != nil && r["protocol"] != "6") || (r["udpOptions"] != nil && r["protocol"] != "17") || r["protocol"] == "58" != (p.Addr().Is6() && r["protocol"] != "6" && r["protocol"] != "17" && r["protocol"] != "all") {
 			return invalid("The protocol does not go with the rest")

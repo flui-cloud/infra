@@ -84,7 +84,7 @@ func descriptor() contract.Descriptor {
 			Range: contract.PrefixRange{Min: widest, Max: narrowest}, SubnetRange: contract.PrefixRange{Min: widest, Max: narrowest}, Attach: "at_create"},
 		Firewall: contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:  &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: smallest, StepGb: 1},
-		Billing:  &contract.BillingRules{Currency: "USD", Cycle: "hourly"},
+		Billing:  &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
 	}
 	for i := range places {
 		p := &places[i]

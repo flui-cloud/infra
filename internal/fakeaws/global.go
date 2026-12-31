@@ -96,6 +96,8 @@ func (c *Cloud) global(action string, form url.Values) (string, *refusal) {
 
 const priced = `{"product":{"attributes":{"instanceType":%q}},"terms":{"OnDemand":{"a":{"priceDimensions":{"b":{"unit":%q,"pricePerUnit":{"USD":%q}}}}}}}`
 
+const address = `{"product":{"attributes":{"usagetype":"EUS1-PublicIPv4:%s"}},"terms":{"OnDemand":{"a":{"priceDimensions":{"b":{"unit":"Hrs","pricePerUnit":{"USD":%q}}}}}}}`
+
 func (c *Cloud) json(w http.ResponseWriter, r *http.Request, body []byte) {
 	_, action, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 	c.mu.Lock()
@@ -124,6 +126,8 @@ func (c *Cloud) json(w http.ResponseWriter, r *http.Request, body []byte) {
 	list, next := []string{fmt.Sprintf(priced, "t3.medium", "Hrs", "0.0456000000")}, "2"
 	if strings.Contains(string(body), "gp3") {
 		list, next = []string{fmt.Sprintf(priced, "", "GB-Mo", "0.0924")}, ""
+	} else if strings.Contains(string(body), "VPCPublicIPv4Address") {
+		list, next = []string{fmt.Sprintf(address, "IdleAddress", "0.0090000000"), fmt.Sprintf(address, "InUseAddress", "0.0050000000")}, ""
 	} else if ask.NextToken == "2" {
 		list, next = []string{fmt.Sprintf(priced, "m7i.large", "Hrs", "0.1176000000"), fmt.Sprintf(priced, "m7i.large", "Hrs", "0.0000000000")}, ""
 	}

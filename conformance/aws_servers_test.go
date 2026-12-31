@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,19 @@ func TestAWSServers(t *testing.T) {
 		c.told("servers.get", contract.RefParams{Ref: contract.Ref{ID: s.ID}}, &read)
 		if len(read.Volumes) != 2 || read.Volumes[0].Role == "" || read.Volumes[0].SizeGb == 0 {
 			t.Fatalf("%+v", read)
+		}
+	})
+	try("only a server that keeps a disk is closed before it goes", func(t *testing.T, c *awsCase) {
+		n := network(c)
+		for _, disks := range [][]contract.VolumeToCreate{nil, awsServer.Volumes} {
+			p := within(n)
+			p.Name, p.Volumes = fmt.Sprintf("goes-%d", len(disks)), disks
+			var s contract.Server
+			c.must("servers.create", p, &s)
+			c.must("servers.delete", contract.RefParams{Ref: s.Ref}, nil)
+			if got, want := c.cloud.Form("TerminateInstances").Get("SkipOsShutdown"), fmt.Sprint(len(disks) == 0); got != want {
+				t.Fatalf("with %d disks: %q, not %q", len(disks), got, want)
+			}
 		}
 	})
 	try("what cannot be made is refused before anything is", func(t *testing.T, c *awsCase) {

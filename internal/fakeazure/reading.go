@@ -31,7 +31,7 @@ func locations() []M {
 		}
 		return out
 	}
-	return []M{one(Second, "West Europe", "Physical", "3", "1", "2"), one(Region, "Italy North", "Physical", "1", "2", "3"), one("ukwest", "UK West", "Physical"), one("europe", "Europe", "Logical"), one("eastus2euap", "East US 2 EUAP", "Physical")}
+	return []M{one(Second, "West Europe", "Physical", "3", "1", "2"), one(Region, "Italy North", "Physical", "1", "2", "3"), one("ukwest", "UK West", "Physical"), one("europe", "Europe", "Logical"), one("eastus2euap", "East US 2 EUAP", "Physical"), one("eastusstg", "East US STG", "Physical")}
 }
 
 // machine is a size there is, and where.
@@ -69,7 +69,20 @@ func skus(region string) []M {
 		if m.kept {
 			limits = append(limits, M{"type": "Location", "reasonCode": "NotAvailableForSubscription", "restrictionInfo": M{"locations": []string{region}}})
 		}
-		out = append(out, M{"resourceType": "virtualMachines", "name": m.name, "locations": []string{region}, "capabilities": can, "locationInfo": []M{{"location": region, "zones": zones}}, "restrictions": limits})
+		out = append(out, M{"resourceType": "virtualMachines", "name": m.name, "family": "Family of " + m.name, "locations": []string{region}, "capabilities": can, "locationInfo": []M{{"location": region, "zones": zones}}, "restrictions": limits})
+	}
+	return out
+}
+
+// usages are the limits of the subscription. Azure does not write a kind the
+// same way everywhere.
+func (c *Cloud) usages() []M {
+	out := []M{}
+	for name, most := range c.faults.May {
+		if name != "cores" {
+			name = "family of " + name
+		}
+		out = append(out, M{"unit": "Count", "currentValue": 0, "limit": most, "name": M{"value": name, "localizedValue": name}})
 	}
 	return out
 }

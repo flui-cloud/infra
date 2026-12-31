@@ -28,7 +28,9 @@ const (
 
 // size is a machine in one region.
 type size struct {
-	name   string
+	name string
+	// family is the kind of processor, as the limits of a subscription call it.
+	family string
 	vcpu   int
 	memory float64
 	arch   contract.Architecture
@@ -60,9 +62,14 @@ func (a account) sizes(ctx context.Context, region string) ([]size, error) {
 			return nil, ctx.Err()
 		}
 		all, err := listed(ctx, a.skus.NewListPager(&armcompute.ResourceSKUsClientListOptions{Filter: new("location eq '" + region + "'")}), func(p armcompute.ResourceSKUsClientListResponse) []*armcompute.ResourceSKU { return p.Value })
+		if err != nil {
+			return nil, err
+		}
+		may, err := a.allowed(ctx, region)
 		out := []size{}
 		for _, one := range all {
 			if s, usable := sizeOf(one); usable {
+				s.refused = cmp.Or(s.refused, s.never(may))
 				out = append(out, s)
 			}
 		}
@@ -71,7 +78,7 @@ func (a account) sizes(ctx context.Context, region string) ([]size, error) {
 }
 
 func sizeOf(k *armcompute.ResourceSKU) (size, bool) {
-	s := size{name: value(k.Name), disks: maxVolumes}
+	s := size{name: value(k.Name), family: strings.ToLower(value(k.Family)), disks: maxVolumes}
 	if value(k.ResourceType) != "virtualMachines" || !aMachine.MatchString(s.name) {
 		return s, false
 	}
@@ -144,7 +151,7 @@ func (s size) fits(zone string, volumes int) error {
 }
 
 func (s size) describe() *contract.Machine {
-	m := &contract.Machine{ID: s.name, Name: strings.ReplaceAll(strings.TrimPrefix(s.name, "Standard_"), "_", " "), VCPU: s.vcpu, MemoryGb: s.memory, Disk: contract.Disk{Gb: smallest, Kind: "network"},
+	m := &contract.Machine{ID: s.name, Name: strings.ReplaceAll(strings.TrimPrefix(s.name, "Standard_"), "_", " "), VCPU: s.vcpu, MemoryGb: s.memory, Disk: contract.Disk{Gb: smallest, SmallestGb: smallest, Kind: "network"},
 		CPU: "dedicated", Architecture: s.arch, ManagedFirewall: true, Offers: []contract.Offer{}}
 	if strings.HasPrefix(s.name, "Standard_B") {
 		m.CPU = "shared"

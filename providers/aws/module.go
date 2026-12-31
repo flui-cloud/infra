@@ -88,7 +88,7 @@ func descriptor() contract.Descriptor {
 			Range: contract.PrefixRange{Min: widest, Max: narrowest}, SubnetRange: contract.PrefixRange{Min: widest, Max: narrowest}, Attach: "at_create"},
 		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
-		Billing:       &contract.BillingRules{Currency: "USD", Cycle: "hourly"},
+		Billing:       &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "full"},
 	}
 	for i := range places {
@@ -146,7 +146,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	for _, r := range regions {
 		out.Locations = append(out.Locations, location(r))
 	}
-	if _, err := a.products(ctx, map[string]string{"regionCode": home}, 1); protocol.Is(err, protocol.PermissionDenied) {
+	if _, err := a.products(ctx, theServers, map[string]string{"regionCode": home}, 1); protocol.Is(err, protocol.PermissionDenied) {
 		out.Warnings = append(out.Warnings, contract.Warning{Code: "no_prices",
 			Message: "This access key may not read prices, so machines are shown without one. Add the permission pricing:GetProducts to see them."})
 	}

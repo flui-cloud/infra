@@ -71,6 +71,23 @@ var places = []place{
 	{"qatarcentral", "Doha", "Qatar", "QA", 25.2854, 51.531, true},
 	{"israelcentral", "Tel Aviv", "Israel", "IL", 32.0853, 34.7818, true},
 	{"southafricanorth", "Johannesburg", "South Africa", "ZA", -26.2041, 28.0473, true},
+	{"southafricawest", "Cape Town", "South Africa", "ZA", -34.0757, 18.8433, false},
+	{"denmarkeast", "Copenhagen", "Denmark", "DK", 55.6759, 12.5655, true},
+	{"germanynorth", "Berlin", "Germany", "DE", 53.0736, 8.8064, false},
+	{"francesouth", "Marseille", "France", "FR", 43.8345, 2.1972, false},
+	{"norwaywest", "Stavanger", "Norway", "NO", 58.97, 5.7331, false},
+	{"switzerlandwest", "Geneva", "Switzerland", "CH", 46.2044, 6.1432, false},
+	{"brazilsoutheast", "Rio de Janeiro", "Brazil", "BR", -22.9028, -43.2075, false},
+	{"australiacentral", "Canberra", "Australia", "AU", -35.3075, 149.1244, false},
+	{"australiacentral2", "Canberra 2", "Australia", "AU", -35.3075, 149.1244, false},
+	{"koreasouth", "Busan", "South Korea", "KR", 35.1796, 129.0756, false},
+	{"taiwannorth", "Taipei", "Taiwan", "TW", 25.0175, 121.3663, true},
+	{"southeastasia3", "Johor", "Malaysia", "MY", 1.6238, 103.6302, true},
+	{"indiasouthcentral", "Hyderabad", "India", "IN", 17.366, 78.476, true},
+	{"westindia", "Mumbai", "India", "IN", 19.088, 72.868, false},
+	{"jioindiacentral", "Nagpur", "India", "IN", 21.1466, 79.0889, false},
+	{"jioindiawest", "Jamnagar", "India", "IN", 22.4707, 70.0577, false},
+	{"uaecentral", "Abu Dhabi", "United Arab Emirates", "AE", 24.4667, 54.3667, false},
 }
 
 func (p place) zoneIDs() []string {
@@ -134,7 +151,7 @@ func (a account) opened(ctx context.Context) ([]opened, error) {
 		out := []opened{}
 		for _, l := range all {
 			// The others are groups of regions, and Azure's own test places.
-			if m := orNew(l.Metadata); value(m.RegionType) != armsubscriptions.RegionTypePhysical || strings.Contains(value(l.Name), "euap") {
+			if m := orNew(l.Metadata); value(m.RegionType) != armsubscriptions.RegionTypePhysical || strings.Contains(value(l.Name), "euap") || strings.HasSuffix(value(l.Name), "stg") {
 				continue
 			}
 			o := opened{name: strings.ToLower(value(l.Name)), title: value(l.DisplayName)}

@@ -233,7 +233,7 @@ func (a account) offered(ctx context.Context, has opened, only string, live bool
 
 func describe(p profile) *contract.Machine {
 	m := &contract.Machine{ID: p.id(), Name: strings.TrimSuffix(strings.TrimPrefix(p.shape, "VM."), ".Flex") + " " + strconv.Itoa(p.vcpu) + " vCPU " + strconv.Itoa(p.memory) + " GB",
-		Description: p.cpu, VCPU: p.vcpu, MemoryGb: float64(p.memory), Disk: contract.Disk{Gb: smallest, Kind: "network"},
+		Description: p.cpu, VCPU: p.vcpu, MemoryGb: float64(p.memory), Disk: contract.Disk{Gb: smallest, SmallestGb: smallest, Kind: "network"},
 		CPU: "dedicated", Architecture: p.arch, ManagedFirewall: true, Offers: []contract.Offer{}}
 	if p.shape == free {
 		m.Description += ". Every account has some hours of this machine free each month, in its home region. The price is for what comes after"

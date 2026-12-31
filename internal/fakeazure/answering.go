@@ -219,6 +219,13 @@ func (c *Cloud) read(w http.ResponseWriter, r *http.Request, path []string) {
 		}
 		answer(w, 200, M{"namespace": path[1], "registrationState": state})
 		return
+	case path[len(path)-1] == "usages":
+		if path[3] == "ukwest" {
+			fail(w, Failure{400, "NoRegisteredProviderFound", "No registered resource provider found for location 'ukwest'."})
+			return
+		}
+		pages(w, r, c.usages())
+		return
 	case path[len(path)-1] == "skus":
 		region := strings.Trim(strings.TrimPrefix(r.URL.Query().Get("$filter"), "location eq "), "'")
 		pages(w, r, skus(region))

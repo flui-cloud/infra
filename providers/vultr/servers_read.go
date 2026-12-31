@@ -118,6 +118,17 @@ func consoleURL(ctx context.Context, c *protocol.Connection, p contract.RefParam
 	return contract.ConsoleURL{URL: i.KVM}, nil
 }
 
+// included is what a plan sends in a month at no extra cost. The server has a
+// figure of its own, whose unit Vultr does not document; the plan's is in GB.
+func included(plans []govultr.Plan, id string) int64 {
+	for _, p := range plans {
+		if p.ID == id {
+			return int64(p.Bandwidth) << 30
+		}
+	}
+	return 0
+}
+
 // traffic adds up the days of this month, which Vultr keeps one by one.
 func traffic(ctx context.Context, c *protocol.Connection, p contract.RefParams) (contract.Traffic, error) {
 	a, i, err := readServer(ctx, c, p.Ref)
@@ -130,8 +141,12 @@ func traffic(ctx context.Context, c *protocol.Connection, p contract.RefParams) 
 	if err != nil {
 		return contract.Traffic{}, err
 	}
+	plans, _, err := a.plans(ctx)
+	if err != nil {
+		return contract.Traffic{}, err
+	}
 	now := time.Now().UTC().Truncate(time.Second)
-	out := contract.Traffic{IncludedBytes: int64(i.AllowedBandwidth) << 40, From: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), To: now}
+	out := contract.Traffic{IncludedBytes: included(plans, i.Plan), From: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), To: now}
 	month := now.Format("2006-01-")
 	for day, moved := range days.Bandwidth {
 		if len(day) >= len(month) && day[:len(month)] == month {

@@ -71,7 +71,7 @@ func open(c *protocol.Connection) (account, error) {
 	}
 	a.project = cmp.Or(strings.TrimSpace(c.Settings["project"]), file.Project)
 	if !aProject.MatchString(a.project) {
-		return a, protocol.Invalid("project", "%q is not the ID of a project of Google Cloud.", a.project)
+		return a, protocol.Invalid("project", "This is not the ID of a project of Google Cloud. It looks like my-project-123.")
 	}
 	address := strings.TrimRight(c.Settings["address"], "/")
 	if address != "" && !rest.Private(address) {

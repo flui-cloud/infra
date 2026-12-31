@@ -101,7 +101,7 @@ func descriptor() contract.Descriptor {
 		Servers: &contract.ServerRules{
 			Bootstrap:   contract.BootstrapRules{Method: "user_data", MaxBytes: maxScript, Encoding: "plain"},
 			InitialUser: initialUser, Images: []contract.Image{{OS: "ubuntu", Version: "24.04"}, {OS: "ubuntu", Version: "22.04"}},
-			PublicAddress: "after_running", AddressSurvivesStop: true, AddressChoices: []contract.PublicAddress{}, Stop: true,
+			PublicAddress: "after_running", AddressSurvivesStop: true, AddressChoices: []contract.PublicAddress{}, Stop: true, StopCutsPower: true,
 		},
 		Networks: &contract.NetworkRules{Scope: "regional", Zones: []contract.NetworkZone{}, Required: true,
 			Range: contract.PrefixRange{Min: widest, Max: narrowest}, SubnetRange: contract.PrefixRange{Min: widest, Max: narrowest}, Attach: "at_create"},

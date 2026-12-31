@@ -85,11 +85,11 @@ var createFirewall = creating("make", map[string]action[contract.CreateFirewallP
 		if p.Network == nil {
 			return steps.Next{}, protocol.Invalid("network", "At Oracle Cloud a firewall belongs to a private network. Say which one.")
 		}
-		if _, err := lines(p.Rules); err != nil {
-			return steps.Next{}, err
-		}
 		n, r, err := a.network(ctx, *p.Network)
 		if err != nil {
+			return steps.Next{}, err
+		}
+		if _, err := lines(p.Rules, n); err != nil {
 			return steps.Next{}, err
 		}
 		_, wait, err := create(ctx, op, making{kind: contract.TypeFirewall, role: mainRole, name: p.Name, more: p.Labels, list: things(r.walls, r.ofWall),
@@ -118,7 +118,7 @@ func settleRules(ctx context.Context, a account, ref contract.Ref, rules []contr
 	if g.LifecycleState == core.NetworkSecurityGroupLifecycleStateProvisioning {
 		return waiting("Waiting for the firewall"), nil
 	}
-	done, err := r.ruling(ctx, value(g.Id), rules)
+	done, err := r.ruling(ctx, g, rules)
 	if err != nil || !done {
 		return waiting("Setting the rules"), err
 	}

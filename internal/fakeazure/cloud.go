@@ -57,6 +57,9 @@ type Faults struct {
 	// Forbidden are the calls this application has no right to.
 	Forbidden []string
 	NoPrices  bool
+	// May are the processors allowed of the kind of a machine, or of every kind
+	// under "cores". Without a number there is room.
+	May map[string]int
 	// Boots is how long a system does not hear what is asked of it.
 	Boots time.Duration
 	// Trial is a subscription of the free trial, and Off one that is over.

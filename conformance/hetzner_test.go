@@ -170,7 +170,7 @@ func TestHetzner(t *testing.T) {
 		}
 		var p contract.PricesResult
 		must(t, "catalogue.prices", contract.PricesParams{}, &p)
-		if p.VolumePerGbMonth.Net != "0.0440" || p.AddressPerHour.Net != "0.0008" || p.VATRate != "19.00" {
+		if p.VolumePerGbMonth.Net != "0.0440" || p.AddressPerHour.Net != "0.0008" || p.AddressPerMonth.Net != "0.5000" || p.VATRate != "19.00" {
 			t.Errorf("%+v", p)
 		}
 	})

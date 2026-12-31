@@ -85,6 +85,10 @@ func many(n int) []contract.Rule {
 	return out
 }
 
+func withIPv6(c *oracleCase) {
+	c.cloud.Edit("vcn", func(_ string, n fakeoracle.M) { n["ipv6CidrBlocks"] = []any{"2603:c020::/56"} })
+}
+
 func TestOracleFirewalls(t *testing.T) {
 	t.Parallel()
 	try := onOracle(t)
@@ -92,8 +96,20 @@ func TestOracleFirewalls(t *testing.T) {
 		c.must("firewalls.setRules", contract.SetRulesParams{Ref: f.Ref, Rules: rules}, &f)
 		return f
 	}
+	try("rules for IPv6 only where the network has it", func(t *testing.T, c *oracleCase) {
+		var f contract.Firewall
+		c.must("firewalls.create", oracleFirewall, &f)
+		if f = set(c, f, web); len(f.Rules) != 1 || !slices.Equal(f.Rules[0].Peers, []string{"0.0.0.0/0"}) {
+			t.Fatalf("%+v", f.Rules)
+		}
+		withIPv6(c)
+		if f = set(c, f, web); len(f.Rules) != 1 || len(f.Rules[0].Peers) != 2 {
+			t.Fatalf("%+v", f.Rules)
+		}
+	})
 	try("rules are read as they were written", func(t *testing.T, c *oracleCase) {
 		var f contract.Firewall
+		withIPv6(c)
 		c.must("firewalls.create", oracleFirewall, &f)
 		ping := contract.Rule{Description: "ping", Direction: "in", Protocol: "icmp", Peers: []string{"0.0.0.0/0", "::/0"}}
 		dns := contract.Rule{Description: "dns", Direction: "in", Protocol: "udp", Port: "53-54", Peers: []string{"10.0.0.7/8"}}

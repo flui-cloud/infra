@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ var deleteServer = flow("do", map[string]action[contract.RefParams, none]{
 			return steps.Go("address"), nil
 		}
 		if i.State != "shutting-down" {
-			if err := module.Gone(dropServer(ctx, r, i.ID)); err != nil {
+			if err := module.Gone(endInstance(ctx, r, i)); err != nil {
 				return steps.Next{}, err
 			}
 		}
@@ -51,6 +52,14 @@ var deleteServer = flow("do", map[string]action[contract.RefParams, none]{
 			busy(dropAddress(ctx, r, fixed.ID))
 	},
 })
+
+// endInstance does not wait for the system to close when nothing on the server
+// outlives it: a server that shares another one's disk hangs for minutes when
+// that one is gone first. A volume that stays needs its last writes.
+func endInstance(ctx context.Context, r aws.EC2Region, i aws.Instance) error {
+	keeps := slices.ContainsFunc(i.Disks, func(d aws.Disk) bool { return d.Device != i.Root })
+	return aws.Tell(ctx, r.API.TerminateInstances, &ec2.TerminateInstancesInput{InstanceIds: []string{i.ID}, SkipOsShutdown: new(!keeps)})
+}
 
 type powerState struct {
 	After int64 `json:"after,omitempty"`

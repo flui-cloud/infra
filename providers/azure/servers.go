@@ -58,6 +58,9 @@ func prepare(ctx context.Context, a account, op *creation) (steps.Next, error) {
 	if err := m.fits(zone, len(p.Volumes)); err != nil {
 		return steps.Next{}, err
 	}
+	if err := a.roomFor(ctx, r.name, m); err != nil {
+		return steps.Next{}, err
+	}
 	st.ARM = m.arch == contract.ARM
 	if err := a.placed(ctx, op); err != nil {
 		return steps.Next{}, err

@@ -93,9 +93,12 @@ type ServerRules struct {
 	PublicAddress       string         `json:"publicAddress"`
 	AddressSurvivesStop bool           `json:"addressSurvivesStop"`
 	// AddressChoices are what can be asked for in place of the ordinary one.
-	AddressChoices         []PublicAddress `json:"addressChoices"`
-	Stop                   bool            `json:"stop"`
-	AssignedNetworkAddress bool            `json:"assignedNetworkAddress"`
+	AddressChoices []PublicAddress `json:"addressChoices"`
+	Stop           bool            `json:"stop"`
+	// StopCutsPower says that turning a server off here is pulling its plug, so
+	// the caller has the operating system close first.
+	StopCutsPower          bool `json:"stopCutsPower,omitempty"`
+	AssignedNetworkAddress bool `json:"assignedNetworkAddress"`
 }
 
 // BootstrapRules says how the first script reaches a server. MaxBytes is what
@@ -151,12 +154,17 @@ type VolumeRules struct {
 	StepGb       int  `json:"stepGb"`
 }
 
+// BillingRules say what a server costs beside itself. AddressBilled and
+// SystemDiskBilled are false where the price of the server covers them; where
+// one is true and catalogue.prices gives no price for it, the price is unknown.
 type BillingRules struct {
 	Currency             string `json:"currency"`
 	Cycle                string `json:"cycle"`
 	StoppedServersBilled bool   `json:"stoppedServersBilled"`
 	MonthlyCap           bool   `json:"monthlyCap"`
 	VATIncluded          bool   `json:"vatIncluded"`
+	AddressBilled        bool   `json:"addressBilled"`
+	SystemDiskBilled     bool   `json:"systemDiskBilled"`
 	MinimumHourly        string `json:"minimumHourly,omitempty"`
 }
 

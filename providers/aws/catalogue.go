@@ -195,16 +195,22 @@ func trim(number string) string {
 	return number
 }
 
-func (a account) products(ctx context.Context, filters map[string]string, most int) ([]product, error) {
+// The services of the price list, as AWS names them.
+const (
+	theServers = "AmazonEC2"
+	theNetwork = "AmazonVPC"
+)
+
+func (a account) products(ctx context.Context, service string, filters map[string]string, most int) ([]product, error) {
 	atOnce <- struct{}{}
 	defer func() { <-atOnce }()
-	ask := &pricing.GetProductsInput{ServiceCode: new("AmazonEC2"), FormatVersion: new("aws_v1"), MaxResults: new(int32(most))}
+	ask := &pricing.GetProductsInput{ServiceCode: &service, FormatVersion: new("aws_v1"), MaxResults: new(int32(most))}
 	for _, k := range sorted(filters) {
 		ask.Filters = append(ask.Filters, types.Filter{Type: types.FilterTypeTermMatch, Field: &k, Value: new(filters[k])})
 	}
-	out, service := []product{}, a.Pricing()
+	out, prices := []product{}, a.Pricing()
 	for {
-		page, err := aws.Ask(ctx, service.GetProducts, ask)
+		page, err := aws.Ask(ctx, prices.GetProducts, ask)
 		if err != nil {
 			return nil, err
 		}
@@ -226,7 +232,7 @@ var knownPrices module.Remembered[map[string]*contract.Money]
 // machines are still listed, with no price: connection.check says why.
 func (a account) prices(ctx context.Context, region string) (map[string]*contract.Money, error) {
 	out, err := knownPrices.Get(a.who()+region, pricesFor, func() (map[string]*contract.Money, error) {
-		found, err := a.products(ctx, map[string]string{"regionCode": region, "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA",
+		found, err := a.products(ctx, theServers, map[string]string{"regionCode": region, "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA",
 			"capacitystatus": "Used", "marketoption": "OnDemand"}, 100)
 		out := map[string]*contract.Money{}
 		for _, p := range found {
@@ -252,13 +258,22 @@ func otherPrices(ctx context.Context, c *protocol.Connection, p contract.PricesP
 	if region == "" {
 		region = home
 	}
-	found, err := a.products(ctx, map[string]string{"regionCode": region, "volumeApiName": "gp3", "productFamily": "Storage"}, 100)
+	found, err := a.products(ctx, theServers, map[string]string{"regionCode": region, "volumeApiName": "gp3", "productFamily": "Storage"}, 100)
 	if protocol.Is(err, protocol.PermissionDenied) {
 		return out, nil
 	}
 	for _, one := range found {
 		if m := one.price("GB-Mo"); m != nil {
 			out.VolumePerGbMonth = m
+		}
+	}
+	if err != nil {
+		return out, err
+	}
+	found, err = a.products(ctx, theNetwork, map[string]string{"regionCode": region, "group": "VPCPublicIPv4Address"}, 100)
+	for _, one := range found {
+		if m := one.price("Hrs"); m != nil && strings.HasSuffix(one.Product.Attributes["usagetype"], ":InUseAddress") {
+			out.AddressPerHour = m
 		}
 	}
 	return out, err

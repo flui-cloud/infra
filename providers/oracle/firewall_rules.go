@@ -30,8 +30,10 @@ type line struct {
 	protocol, port, peer string
 }
 
-// lines turns Flui's rules into Oracle's.
-func lines(rules []contract.Rule) (map[line]string, error) {
+// lines turns Flui's rules into Oracle's. In a network without IPv6 Oracle
+// takes no rule for its addresses, and none is missed: nobody arrives by them.
+func lines(rules []contract.Rule, n core.Vcn) (map[line]string, error) {
+	six := len(n.Ipv6CidrBlocks)+len(n.Ipv6PrivateCidrBlocks) > 0
 	out := map[line]string{}
 	for i, r := range rules {
 		made, err := ruled("rules["+strconv.Itoa(i)+"]", r)
@@ -39,6 +41,9 @@ func lines(rules []contract.Rule) (map[line]string, error) {
 			return nil, err
 		}
 		for _, l := range made {
+			if !six && strings.Contains(l.peer, ":") {
+				continue
+			}
 			out[l] = strings.ToValidUTF8(r.Description[:min(len(r.Description), maxNote)], "")
 		}
 	}
@@ -202,8 +207,17 @@ func firstPort(r contract.Rule) int {
 // missing comes before what is not wanted: cut short in between, the servers
 // can still be reached. Only a full firewall first gives up some of what it
 // has. A note that changed is written again on the rule it is on.
-func (r region) ruling(ctx context.Context, wall string, rules []contract.Rule) (bool, error) {
-	wanted, err := lines(rules)
+func (r region) ruling(ctx context.Context, g core.NetworkSecurityGroup, rules []contract.Rule) (bool, error) {
+	wall := value(g.Id)
+	networks, err := r.networks(ctx)
+	if err != nil {
+		return false, err
+	}
+	at := slices.IndexFunc(networks, func(n core.Vcn) bool { return value(n.Id) == value(g.VcnId) })
+	if at < 0 {
+		return false, protocol.Errorf(protocol.Conflict, "The network of the firewall %s is gone.", value(g.DisplayName))
+	}
+	wanted, err := lines(rules, networks[at])
 	if err != nil {
 		return false, err
 	}
