@@ -17,7 +17,7 @@ import (
 
 const (
 	currency = "USD"
-	// atOnce keeps a round over all the regions within Vultr's 30 calls a second.
+	// atOnce is how many regions are asked while others are still answering.
 	atOnce = 6
 )
 

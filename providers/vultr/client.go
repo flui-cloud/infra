@@ -36,14 +36,14 @@ type hearing struct{}
 
 // listening fills in the heard of a call, and refuses an answer that is not
 // JSON: the library would take it for an empty one.
-type listening struct{}
+type listening struct{ next http.RoundTripper }
 
-func (listening) RoundTrip(r *http.Request) (*http.Response, error) {
+func (l listening) RoundTrip(r *http.Request) (*http.Response, error) {
 	h, _ := r.Context().Value(hearing{}).(*heard)
 	if h == nil {
 		h = &heard{}
 	}
-	res, err := http.DefaultTransport.RoundTrip(r)
+	res, err := l.next.RoundTrip(r)
 	if err != nil {
 		h.err = err
 		return nil, err
@@ -73,7 +73,7 @@ func (listening) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-var web = &http.Client{Timeout: rest.Web.Timeout, CheckRedirect: rest.Web.CheckRedirect, Transport: listening{}}
+var web = &http.Client{Timeout: rest.Web.Timeout, CheckRedirect: rest.Web.CheckRedirect, Transport: listening{&paced{next: http.DefaultTransport}}}
 
 // signed adds the key to every call.
 type signed struct {
@@ -93,7 +93,8 @@ type account struct {
 }
 
 // open never lets the library repeat a call: whether to send one again is
-// decided by who knows what the first one may have made.
+// decided by who knows what the first one may have made. The rate is that of
+// Vultr itself, not of another address.
 func open(c *protocol.Connection) (account, error) {
 	var a account
 	if c != nil {
@@ -106,14 +107,16 @@ func open(c *protocol.Connection) (account, error) {
 		return a, protocol.Errorf(protocol.InvalidCredentials, "This is not an API key of Vultr.")
 	}
 	client := *web
-	client.Transport = signed{a.token, web.Transport}
+	address := strings.TrimRight(c.Settings["address"], "/")
+	if address != "" {
+		client.Transport = listening{http.DefaultTransport}
+	}
+	client.Transport = signed{a.token, client.Transport}
 	a.Client = govultr.NewClient(&client)
 	a.SetRetryLimit(0)
 	a.SetUserAgent("flui-provider-vultr/" + version)
-	if address := strings.TrimRight(c.Settings["address"], "/"); address != "" {
-		if !rest.Private(address) || a.SetBaseURL(address) != nil {
-			return a, protocol.Invalid("address", "The address of Vultr has to start with https.")
-		}
+	if address != "" && (!rest.Private(address) || a.SetBaseURL(address) != nil) {
+		return a, protocol.Invalid("address", "The address of Vultr has to start with https.")
 	}
 	return a, nil
 }
