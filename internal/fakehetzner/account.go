@@ -1,5 +1,6 @@
-// Package fakehetzner answers the reading calls of a Hetzner project that
-// exists only here, in the shapes Hetzner has used since November 2026.
+// Package fakehetzner answers the reading calls and the DNS writes of a Hetzner
+// project that exists only here, in the shapes Hetzner has used since November
+// 2026.
 package fakehetzner
 
 import (
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -21,6 +23,13 @@ type Account struct {
 	Asked atomic.Int64
 	// Broken is answered to every call instead of the data.
 	Broken func(w http.ResponseWriter) bool
+	// FailActions ends every change that was accepted in an error.
+	FailActions bool
+	// Writes counts the changes that were accepted.
+	Writes atomic.Int64
+
+	mu      sync.Mutex
+	actions []*action
 }
 
 func place(name, city, country, zone string) M {
@@ -103,11 +112,17 @@ func (a *Account) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthorized")
 		return
 	}
-	if r.Method != http.MethodGet {
-		fail(w, 405, "method_not_allowed")
+	if a.Broken != nil && a.Broken(w) {
 		return
 	}
-	if a.Broken != nil && a.Broken(w) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.finish()
+	if a.dns(w, r) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		fail(w, 405, "method_not_allowed")
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")

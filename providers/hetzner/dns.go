@@ -45,16 +45,16 @@ func listRecords(ctx context.Context, c *protocol.Connection, p contract.DNSReco
 	found, err := all(ctx, sets, err)
 	for _, set := range found {
 		for _, r := range set.Records {
-			kind := string(set.Type)
-			record := contract.DNSRecord{ID: set.Name + "/" + kind + ":" + r.Value, Zone: p.Zone, Name: set.Name, Type: kind,
-				Value: r.Value, Labels: labels(set.Labels)}
-			if set.TTL != nil {
-				record.TTL = *set.TTL
-			}
-			out.Records = append(out.Records, record)
+			out.Records = append(out.Records, record(p.Zone, set, r.Value))
 		}
 	}
 	return out, err
+}
+
+func record(zone string, set *hcloud.ZoneRRSet, value string) contract.DNSRecord {
+	kind := string(set.Type)
+	return contract.DNSRecord{ID: set.Name + "/" + kind + ":" + value, Zone: zone, Name: set.Name, Type: kind,
+		Value: value, TTL: seconds(set), Labels: labels(set.Labels)}
 }
 
 func storageLocations(context.Context, *protocol.Connection, module.None) (contract.StorageLocationsResult, error) {

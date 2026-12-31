@@ -1,5 +1,6 @@
-// Package hetzner is the Hetzner Cloud module. It only reads so far: it is
-// compared with what Flui does today before it is trusted to make anything.
+// Package hetzner is the Hetzner Cloud module. It writes DNS records and reads
+// everything else: that is compared with what Flui does today before it is
+// trusted to make anything.
 package hetzner
 
 import (
@@ -39,6 +40,10 @@ func Module() module.Module {
 		"volumes.get":             module.Answer(getVolume),
 		"dns.zones":               module.Answer(listZones),
 		"dns.records":             module.Answer(listRecords),
+		"dns.set":                 module.Answer(setRecords),
+		"dns.create":              module.Answer(createRecord),
+		"dns.update":              module.Answer(updateRecord),
+		"dns.delete":              module.Answer(deleteRecord),
 		"objectStorage.locations": module.Answer(storageLocations),
 		"usage.traffic":           module.Answer(traffic),
 		"resources.find":          module.Answer(findResources),
