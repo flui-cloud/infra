@@ -3,193 +3,67 @@
 package openstack
 
 import (
+	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/flui-cloud/infra/protocol"
 	"github.com/flui-cloud/infra/rest"
 	"github.com/gophercloud/gophercloud/v2"
-	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/projects"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/tokens"
 	"github.com/gophercloud/gophercloud/v2/pagination"
 )
 
 const (
 	maxPages     = 100
-	signInTime   = 20 * time.Second
 	Compute      = "compute"
 	Network      = "network"
 	BlockStorage = "volumev3"
 	ImageService = "image"
 )
 
-// Login is a user of the cloud.
-type Login struct {
-	AuthURL, Username, Password string
-	UserDomain                  string
-}
+// otherNames are the ones a service can have in the catalogue instead. Newer
+// clouds only have the first.
+var otherNames = map[string][]string{BlockStorage: {"block-storage", "block-store", "volume", "volumev2"}}
 
-// Session is a login that worked. It is safe for calls at the same time.
-type Session struct {
-	login     Login
-	cloud     *gophercloud.ProviderClient
-	mu        sync.Mutex
-	catalog   []tokens.CatalogEntry
-	projectID string
-	project   string
-	userID    string
-}
-
-var (
-	sessionsMu sync.Mutex
-	sessions   = map[[32]byte]*Session{}
-)
-
-// Open returns the session of a login, signing in when there is none. A
-// changed password is another login.
-func Open(ctx context.Context, l Login) (*Session, error) {
-	key := sha256.Sum256([]byte(strings.Join([]string{l.AuthURL, l.UserDomain, l.Username, l.Password}, "\x00")))
-	sessionsMu.Lock()
-	s := sessions[key]
-	if s == nil {
-		s = &Session{login: l, cloud: client()}
-		s.cloud.UseTokenLock()
-		s.cloud.ReauthFunc = s.signIn
-		sessions[key] = s
-	}
-	sessionsMu.Unlock()
-	if s.cloud.Token() != "" {
-		return s, nil
-	}
-	return s, s.cloud.Reauthenticate(ctx, "")
-}
-
-// client sends each call once: the library only repeats one when it is given
-// a RetryFunc or a RetryBackoffFunc. The exception is a refused token, which
-// it replaces through ReauthFunc.
-func client() *gophercloud.ProviderClient {
-	return &gophercloud.ProviderClient{HTTPClient: *rest.Web}
-}
-
-// ProjectID is the project everything belongs to.
-func (s *Session) ProjectID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.projectID }
-
-// ProjectName is its name.
-func (s *Session) ProjectName() string { s.mu.Lock(); defer s.mu.Unlock(); return s.project }
-
-// UserID is the user that signed in.
-func (s *Session) UserID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.userID }
-
-func identity(p *gophercloud.ProviderClient, address string) *gophercloud.ServiceClient {
-	return &gophercloud.ServiceClient{ProviderClient: p, Endpoint: address + "/", Type: "identity"}
-}
-
-// signIn gets a new token. Every call that needs one waits for the same
-// sign-in, so it does not end with the call that happened to start it.
-func (s *Session) signIn(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signInTime)
-	defer cancel()
-	err := s.enter(ctx)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return protocol.Errorf(protocol.Unavailable, "The provider did not answer the sign-in in time.")
-	}
-	return err
-}
-
-// enter asks with a client of its own, because the session's waits for this
-// to end.
-func (s *Session) enter(ctx context.Context) error {
-	project := s.ProjectID()
-	if project == "" {
-		found, err := s.findProject(ctx)
-		if err != nil {
-			return err
-		}
-		s.mu.Lock()
-		s.projectID, s.project = found.ID, found.Name
-		s.mu.Unlock()
-		project = found.ID
-	}
-	token, said, err := s.token(ctx, project)
-	if err != nil {
-		return err
-	}
-	catalog, err := said.ExtractServiceCatalog()
-	if err != nil {
-		return refused(ctx, err)
-	}
-	user, err := said.ExtractUser()
-	if err != nil {
-		return refused(ctx, err)
-	}
-	if user == nil {
-		return protocol.Errorf(protocol.Unavailable, "The provider accepted the sign-in but did not say who signed in.")
-	}
-	s.mu.Lock()
-	s.catalog, s.userID = catalog.Entries, user.ID
-	s.mu.Unlock()
-	s.cloud.SetToken(token)
-	return nil
-}
-
-func (s *Session) token(ctx context.Context, project string) (string, tokens.CreateResult, error) {
-	l := s.login
-	said := tokens.Create(ctx, identity(client(), l.AuthURL), &gophercloud.AuthOptions{
-		Username: l.Username, Password: l.Password, DomainName: l.UserDomain, Scope: scope(project)})
-	if said.Err != nil {
-		return "", said, refused(ctx, said.Err)
-	}
-	token := said.Header.Get("X-Subject-Token")
-	if token == "" {
-		return "", said, protocol.Errorf(protocol.Unavailable, "The provider accepted the sign-in but returned no token.")
-	}
-	return token, said, nil
-}
-
-func scope(project string) *gophercloud.AuthScope {
-	if project == "" {
-		return nil
-	}
-	return &gophercloud.AuthScope{ProjectID: project}
-}
-
-// findProject asks which project the user can reach: a login is only good for
-// calls once it names one.
-func (s *Session) findProject(ctx context.Context) (projects.Project, error) {
-	token, _, err := s.token(ctx, "")
-	if err != nil {
-		return projects.Project{}, err
-	}
-	p := client()
-	p.SetToken(token)
-	page, err := projects.ListAvailable(identity(p, s.login.AuthURL)).AllPages(ctx)
-	if err != nil {
-		return projects.Project{}, refused(ctx, err)
-	}
-	usable, err := projects.ExtractProjects(page)
-	if err != nil {
-		return projects.Project{}, refused(ctx, err)
-	}
-	usable = slices.DeleteFunc(usable, func(p projects.Project) bool { return !p.Enabled })
-	if len(usable) != 1 {
-		return projects.Project{}, protocol.Invalid("username", "This user can reach %d active projects. Use one that belongs to exactly one project.", len(usable))
-	}
-	return usable[0], nil
-}
-
-// ends are the public addresses of a service, by region.
+// ends are the addresses of a service, by region.
 func (s *Session) ends(kind string) []tokens.Endpoint {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	out := s.named(kind)
+	for _, other := range otherNames[kind] {
+		if len(out) == 0 {
+			out = s.third(s.named(other))
+		}
+	}
+	return out
+}
+
+var versioned = regexp.MustCompile(`/v(\d+)(\.\d+)?(/|$)`)
+
+// third keeps the addresses that speak version 3 of block storage.
+func (s *Session) third(all []tokens.Endpoint) []tokens.Endpoint {
+	out := []tokens.Endpoint{}
+	for _, e := range all {
+		switch v := versioned.FindStringSubmatch(e.URL); {
+		case v == nil:
+			e.URL = strings.TrimRight(e.URL, "/") + "/v3/" + s.projectID
+		case v[1] != "3":
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func (s *Session) named(kind string) []tokens.Endpoint {
 	out := []tokens.Endpoint{}
 	for _, one := range s.catalog {
 		if one.Type != kind {
@@ -199,7 +73,7 @@ func (s *Session) ends(kind string) []tokens.Endpoint {
 			if e.RegionID == "" {
 				e.RegionID = e.Region
 			}
-			if e.Interface == "public" && e.RegionID != "" {
+			if e.Interface == cmp.Or(s.login.Interface, "public") && e.RegionID != "" {
 				out = append(out, e)
 			}
 		}
@@ -218,6 +92,16 @@ func (s *Session) Regions(kind string) []string {
 	return out
 }
 
+// Unplaced says whether the cloud offers a service without saying in which
+// region it is.
+func (s *Session) Unplaced(kind string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.catalog, func(one tokens.CatalogEntry) bool {
+		return one.Type == kind && slices.ContainsFunc(one.Endpoints, func(e tokens.Endpoint) bool { return e.Region == "" && e.RegionID == "" })
+	})
+}
+
 // under is the version the library expects in front of a service's paths. The
 // addresses of the others already carry theirs.
 var under = map[string]string{Network: "v2.0/", ImageService: "v2/"}
@@ -228,7 +112,11 @@ func (s *Session) in(kind, region string) (*gophercloud.ServiceClient, error) {
 	for _, e := range s.ends(kind) {
 		if e.RegionID == region || e.Region == region {
 			base := strings.TrimRight(e.URL, "/") + "/"
-			return &gophercloud.ServiceClient{ProviderClient: s.cloud, Endpoint: base, ResourceBase: base + under[kind], Type: kind}, nil
+			version := under[kind]
+			if strings.HasSuffix(base, "/"+version) {
+				version = ""
+			}
+			return &gophercloud.ServiceClient{ProviderClient: s.cloud, Endpoint: base, ResourceBase: base + version, Type: kind}, nil
 		}
 	}
 	return nil, protocol.Invalid("location", "This account cannot use %s for this.", region)

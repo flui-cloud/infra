@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -54,7 +55,8 @@ func Redact(c *Connection, text string) string {
 }
 
 // forms lists the ways a secret can show up in a message: as it is, escaped in
-// JSON, escaped in a URL, encoded in base64, or one line at a time.
+// JSON, escaped in a URL, encoded in base64, or one line at a time. A file with
+// a secret inside gives that one away too, which is shorter than its line.
 func forms(secret string) []string {
 	out := []string{secret, url.QueryEscape(secret), url.PathEscape(secret),
 		base64.StdEncoding.EncodeToString([]byte(secret))}
@@ -66,9 +68,44 @@ func forms(secret string) []string {
 			if line = strings.TrimSpace(line); len(line) >= 16 && !strings.HasPrefix(line, "-----") {
 				out = append(out, line)
 			}
+			if inner := named(line); inner != "" {
+				out = append(out, forms(inner)...)
+			}
 		}
 	}
+	for _, found := range inside.FindAllStringSubmatch(secret, -1) {
+		out = append(out, forms(named(found[0]))...)
+	}
 	return out
+}
+
+// inside is a name with its value where a file has more than one on a line.
+var inside = regexp.MustCompile(`(?i)["']?\w*(?:secret|password)\w*["']?\s*:\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^\s"',{}]+)`)
+
+var naming = regexp.MustCompile(`(?i)^(?:export\s+|-\s+)?["']?\w*(?:secret|password)\w*["']?\s*[:=]\s*(.+)$`)
+
+// named is the value of a line like "password: value", without what goes around
+// it.
+func named(line string) string {
+	found := naming.FindStringSubmatch(strings.TrimSpace(line))
+	if found == nil {
+		return ""
+	}
+	value := strings.TrimSpace(strings.TrimSuffix(found[1], ","))
+	if value == "" {
+		return ""
+	}
+	if q := value[:1]; q == `"` || q == "'" {
+		if end := strings.LastIndex(value, q); end > 0 {
+			value = value[1:end]
+		}
+		if q == `"` {
+			value = strings.NewReplacer(`\"`, `"`, `\$`, "$", "\\`", "`", `\\`, `\`).Replace(value)
+		}
+		return value
+	}
+	before, _, _ := strings.Cut(value, " #")
+	return strings.TrimSpace(before)
 }
 
 func (r *redactor) clean(b []byte) []byte {

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 )
 
 type cloud[F any] interface {
@@ -16,14 +17,19 @@ type cloud[F any] interface {
 	SetFaults(F)
 }
 
-// Serve never returns. The fields are the ones its module asks for.
+// Serve never returns. The fields are the ones its module asks for. In them
+// {address} is where the provider is.
 func Serve[F any](c cloud[F], fields map[string]string) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Printf("http://%s\n", l.Addr())
+	address := "http://" + l.Addr().String()
+	for k, v := range fields {
+		fields[k] = strings.ReplaceAll(v, "{address}", address)
+	}
+	fmt.Println(address)
 	_ = http.Serve(l, around(c, fields))
 }
 

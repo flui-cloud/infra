@@ -71,6 +71,13 @@ type NewServer struct {
 	UserData string
 	Metadata map[string]string
 	Zone     string
+	// Groups are the ids of the security groups of its ports.
+	Groups []string
+	// Disk is a volume to start from in place of an image. It goes with the
+	// server.
+	Disk string
+	// ConfigDrive hands the first script over on a disk instead of the network.
+	ConfigDrive bool
 }
 
 // ask makes a call to a service in a region.
@@ -136,9 +143,16 @@ func (s *Session) CreateServer(ctx context.Context, region string, n NewServer) 
 	for _, id := range n.Networks {
 		networks = append(networks, servers.Network{UUID: id})
 	}
-	opts := servers.CreateOpts{Name: n.Name, FlavorRef: n.Flavor, ImageRef: n.Image, Networks: networks, Metadata: n.Metadata, AvailabilityZone: n.Zone}
+	opts := servers.CreateOpts{Name: n.Name, FlavorRef: n.Flavor, ImageRef: n.Image, Networks: networks, Metadata: n.Metadata, AvailabilityZone: n.Zone,
+		SecurityGroups: n.Groups}
 	if n.UserData != "" {
 		opts.UserData = []byte(n.UserData)
+	}
+	if n.ConfigDrive {
+		opts.ConfigDrive = new(true)
+	}
+	if n.Disk != "" {
+		opts.BlockDevice = []servers.BlockDevice{{SourceType: servers.SourceVolume, DestinationType: servers.DestinationVolume, UUID: n.Disk, DeleteOnTermination: true}}
 	}
 	return ask(ctx, s, Compute, region, func(c *gophercloud.ServiceClient) (string, error) {
 		o, err := servers.Create(ctx, c, keypairs.CreateOptsExt{CreateOptsBuilder: opts, KeyName: n.KeyName}, nil).Extract()

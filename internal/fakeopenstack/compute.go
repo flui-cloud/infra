@@ -107,24 +107,7 @@ func (c *Cloud) compute(base string) {
 		}
 		return 200, M{"remote_console": M{"protocol": "vnc", "type": "novnc", "url": "https://console.example/1"}}
 	})
-	c.pages(base+"/os-keypairs", "keypairs", func(t *thing) M { return M{"keypair": t.body} })
-	c.write("POST "+base+"/os-keypairs", func(r *http.Request, in M) (int, any) {
-		k := in["keypair"].(M)
-		for _, t := range c.all("keypairs", r.PathValue("region")) {
-			if t.body["name"] == k["name"] {
-				return refuse(409, "Key pair already exists")
-			}
-		}
-		c.things = append(c.things, &thing{kind: "keypairs", region: r.PathValue("region"), id: k["name"].(string), body: k})
-		return 201, M{"keypair": k}
-	})
-	c.write("DELETE "+base+"/os-keypairs/{id}", func(r *http.Request, _ M) (int, any) {
-		if t := c.find("keypairs", r, "id"); t != nil {
-			c.drop(t)
-			return 204, nil
-		}
-		return 404, notFound
-	})
+	c.keypairs(base)
 	c.read(base+"/servers/{id}/os-interface", func(r *http.Request) (int, any) {
 		out := []M{}
 		for _, p := range c.all("ports", r.PathValue("region")) {
@@ -182,6 +165,27 @@ func (c *Cloud) compute(base string) {
 		if v := c.find("volumes", r, "volume"); v != nil {
 			v.body["server"] = nil
 			return 202, nil
+		}
+		return 404, notFound
+	})
+}
+
+func (c *Cloud) keypairs(base string) {
+	c.pages(base+"/os-keypairs", "keypairs", func(t *thing) M { return M{"keypair": t.body} })
+	c.write("POST "+base+"/os-keypairs", func(r *http.Request, in M) (int, any) {
+		k := in["keypair"].(M)
+		for _, t := range c.all("keypairs", r.PathValue("region")) {
+			if t.body["name"] == k["name"] {
+				return refuse(409, "Key pair already exists")
+			}
+		}
+		c.things = append(c.things, &thing{kind: "keypairs", region: r.PathValue("region"), id: k["name"].(string), body: k})
+		return 201, M{"keypair": k}
+	})
+	c.write("DELETE "+base+"/os-keypairs/{id}", func(r *http.Request, _ M) (int, any) {
+		if t := c.find("keypairs", r, "id"); t != nil {
+			c.drop(t)
+			return 204, nil
 		}
 		return 404, notFound
 	})

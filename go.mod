@@ -20,6 +20,7 @@ require (
 	github.com/hetznercloud/hcloud-go/v2 v2.54.0
 	github.com/oracle/oci-go-sdk/v65 v65.134.1
 	github.com/vultr/govultr/v3 v3.35.1
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0
 )

@@ -1,0 +1,124 @@
+{
+  "needs": "You need a project in an OpenStack cloud that answers on https, and the address of its dashboard. A cloud that answers only on http is refused: the credential would travel unprotected.",
+  "steps": [
+    {
+      "title": "Create a credential for Flui",
+      "why": "It works for one project only, and you can delete it at any time. The secret is shown once, so keep the window open.",
+      "do": [
+        {
+          "text": "Open the dashboard of your cloud and choose, at the top, the project Flui should use."
+        },
+        {
+          "text": "Open **Identity**, **Application Credentials**, and press **Create Application Credential**."
+        },
+        {
+          "text": "Write **flui** as the name. Leave the secret empty and the roles as they are, and leave **Unrestricted** off."
+        },
+        {
+          "text": "With an expiration date, Flui stops working with this cloud on that day."
+        },
+        {
+          "text": "Press **Create Application Credential**."
+        }
+      ],
+      "shows": {
+        "where": "Identity › Application Credentials › Create",
+        "rows": [
+          {
+            "name": "Name",
+            "value": "flui",
+            "mark": "copy"
+          },
+          {
+            "name": "Expiration Date",
+            "value": "empty"
+          },
+          {
+            "name": "Unrestricted",
+            "value": "off",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Download the file and choose it here",
+      "why": "It holds the address of the cloud and the credential, so there is nothing to copy by hand.",
+      "do": [
+        {
+          "text": "In the window that opens, press **Download clouds.yaml**."
+        },
+        {
+          "text": "Choose that file here. The one called **openrc** works too."
+        }
+      ],
+      "shows": {
+        "where": "Your Application Credential",
+        "rows": [
+          {
+            "name": "Download openrc file"
+          },
+          {
+            "name": "Download clouds.yaml",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "credentials"
+      ]
+    },
+    {
+      "title": "Only if your cloud needs it",
+      "why": "Flui finds these by itself on most clouds, and says so when it cannot.",
+      "do": [
+        {
+          "text": "**Password**: only if the file is of a user, from **Project**, **API Access**."
+        },
+        {
+          "text": "**CA certificate**: only if your company has an authority of its own. Ask whoever runs the cloud."
+        },
+        {
+          "text": "**External network**: only if there is more than one. The names are under **Network**, **Networks**."
+        },
+        {
+          "text": "**Floating IPs**: write **floating** or **direct** to choose yourself how servers are reached."
+        }
+      ],
+      "fields": [
+        "password",
+        "certificate",
+        "publicNetwork",
+        "publicAddresses"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "credentials": {
+      "mistakes": [
+        {
+          "pattern": "^\\s*profile:",
+          "says": "This is only a part of the file. Choose the whole file."
+        },
+        {
+          "pattern": "^-----BEGIN",
+          "says": "This is a certificate. Choose the file called clouds.yaml or openrc."
+        }
+      ]
+    },
+    "certificate": {
+      "mistakes": [
+        {
+          "pattern": "PRIVATE KEY",
+          "says": "This is a private key. Paste the certificate, which starts with -----BEGIN CERTIFICATE-----."
+        }
+      ]
+    },
+    "publicAddresses": {
+      "pattern": "^(floating|direct)$",
+      "example": "floating"
+    }
+  },
+  "remove": "Delete the application credential flui under Identity, Application Credentials."
+}

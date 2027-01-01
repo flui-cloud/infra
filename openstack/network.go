@@ -15,12 +15,23 @@ import (
 type (
 	SubnetInfo = subnets.Subnet
 	Port       = ports.Port
+	FixedIP    = ports.IP
 )
+
+// Guarded says whether the cloud looks at what goes through a network or a
+// port. It is missing where the cloud cannot turn that off.
+type Guarded struct {
+	PortSecurity *bool `json:"port_security_enabled"`
+}
+
+// Open is a network or a port where no security group can be used.
+func (g Guarded) Open() bool { return g.PortSecurity != nil && !*g.PortSecurity }
 
 // NetworkInfo is a network, and whether it leads to the internet.
 type NetworkInfo struct {
 	networks.Network
 	external.NetworkExternalExt
+	Guarded
 }
 
 func (s *Session) Networks(ctx context.Context, region string) ([]NetworkInfo, error) {

@@ -44,6 +44,8 @@ type thing struct {
 	kind, region, id string
 	made             time.Time
 	body             M
+	// standing is there from the start, and hidden is never listed.
+	standing, hidden bool
 }
 
 type Cloud struct {
@@ -56,6 +58,7 @@ type Cloud struct {
 	keys    []M
 	Actions []string
 	mux     *http.ServeMux
+	generic *Options
 }
 
 func New() *Cloud {
@@ -111,7 +114,10 @@ func (c *Cloud) Things() []string {
 	defer c.mu.Unlock()
 	out := []string{}
 	for _, t := range c.things {
-		if t.kind != "ports" && t.kind != "keypairs" && t.body["name"] != "Ext-Net" {
+		if c.generic != nil && !c.counted(t) {
+			continue
+		}
+		if c.generic != nil || t.kind != "ports" && t.kind != "keypairs" && t.body["name"] != "Ext-Net" {
 			out = append(out, fmt.Sprintf("%s %s %v", t.kind, t.id, t.body["name"]))
 		}
 	}
@@ -140,7 +146,7 @@ func (c *Cloud) add(kind, region, name string, body M) *thing {
 }
 
 func (c *Cloud) shown(t *thing) bool {
-	return t.kind == "keypairs" || t.body["name"] == "Ext-Net" || time.Since(t.made) >= c.faults.Hidden
+	return t.standing || t.kind == "keypairs" || t.body["name"] == "Ext-Net" || time.Since(t.made) >= c.faults.Hidden
 }
 func (c *Cloud) ready(t *thing) bool { return time.Since(t.made) >= c.faults.Ready }
 
@@ -265,19 +271,22 @@ func (c *Cloud) write(pattern string, f func(r *http.Request, in M) (int, any)) 
 // can reach, as real clouds do.
 func (c *Cloud) pages(path, kind string, view func(*thing) M) {
 	c.read(path, func(r *http.Request) (int, any) {
-		all := c.all(kind, r.PathValue("region"))
-		from, _ := strconv.Atoi(r.URL.Query().Get("marker"))
-		to := min(from+pageSize, len(all))
-		list := []M{}
-		for _, t := range all[from:to] {
-			list = append(list, view(t))
-		}
-		out := M{kind: list}
-		if to < len(all) {
-			out[kind+"_links"] = []M{{"rel": "next", "href": fmt.Sprintf("http://inside.invalid/x?marker=%d", to)}}
-		}
-		return 200, out
+		return c.page(r, kind, c.all(kind, r.PathValue("region")), view)
 	})
+}
+
+func (c *Cloud) page(r *http.Request, kind string, all []*thing, view func(*thing) M) (int, any) {
+	from, _ := strconv.Atoi(r.URL.Query().Get("marker"))
+	to := min(from+pageSize, len(all))
+	list := []M{}
+	for _, t := range all[from:to] {
+		list = append(list, view(t))
+	}
+	out := M{kind: list}
+	if to < len(all) {
+		out[kind+"_links"] = []M{{"rel": "next", "href": fmt.Sprintf("http://inside.invalid/x?marker=%d", to)}}
+	}
+	return 200, out
 }
 
 func (c *Cloud) one(path, kind, name string, view func(*thing) M) {
