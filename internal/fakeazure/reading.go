@@ -95,7 +95,14 @@ func offered(name, zone string) bool {
 func (c *Cloud) prices(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	off := c.faults.NoPrices
+	busy := c.faults.PricesBusy > 0
+	c.faults.PricesBusy--
 	c.mu.Unlock()
+	if busy {
+		w.Header().Set("Retry-After", "1")
+		answer(w, 429, M{})
+		return
+	}
 	q := r.URL.Query()
 	filter := q.Get("$filter")
 	if off || r.Header.Get("Authorization") != "" || q.Get("currencyCode") != "'EUR'" {

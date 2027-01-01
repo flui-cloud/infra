@@ -1,8 +1,10 @@
 package azure
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -20,11 +22,18 @@ const (
 	currency     = "EUR"
 	pricesFrom   = "2023-01-01-preview"
 	pricesFor    = 12 * time.Hour
-	pricesWithin = 3 * time.Minute
-	maxPage      = 16 << 20
+	pricesWithin = 10 * time.Minute
+	// pricesSoon is how long whoever asks waits for a list being read.
+	pricesSoon = 15 * time.Second
+	// breath is how long to leave the price list alone when it does not say.
+	breath  = 5 * time.Second
+	maxPage = 16 << 20
 	// tier is the size of the volume whose price is read: Azure bills a volume
 	// as the next of a few sizes, and this one is in the middle.
 	tier = 128
+
+	// without leaves out what would only be thrown away: four lines in five.
+	without = " and contains(skuName,'Spot') eq false and contains(skuName,'Low Priority') eq false and contains(productName,'Windows') eq false"
 
 	volumeLine  = "E10 LRS Disk"
 	addressLine = "Standard IPv4 Static Public IP"
@@ -117,10 +126,10 @@ func (a account) priceQuery(filter string) string {
 func (a account) readPrices(ctx context.Context, region string) (*priceList, error) {
 	out := &priceList{of: map[string]*big.Rat{}, from: map[string]float64{}}
 	where := "armRegionName eq '" + region + "' and priceType eq 'Consumption' and "
-	for _, filter := range []string{"serviceName eq 'Virtual Machines'", "(meterName eq '" + volumeLine + "' or meterName eq '" + addressLine + "' or meterName eq '" + trafficLine + "')"} {
+	for _, filter := range []string{"serviceName eq 'Virtual Machines'" + without, "(meterName eq '" + volumeLine + "' or meterName eq '" + addressLine + "' or meterName eq '" + trafficLine + "')"} {
 		next := a.priceQuery(where + filter)
 		for next != "" {
-			items, after, err := pricePage(ctx, next)
+			items, after, err := patiently(ctx, next)
 			if err != nil {
 				return nil, err
 			}
@@ -140,6 +149,36 @@ func (a account) readPrices(ctx context.Context, region string) (*priceList, err
 
 var unread = protocol.Errorf(protocol.Unavailable, "The price list of Azure could not be read.")
 
+// tooOften is the price list asking to be left alone: it answers a handful of
+// pages a minute, to the whole computer.
+type tooOften struct{ wait time.Duration }
+
+func (t *tooOften) Error() string { return unread.Error() }
+
+// turn is for one page at a time, so that a wait is respected by every region.
+var turn = make(chan struct{}, 1)
+
+func patiently(ctx context.Context, address string) ([]priced, string, error) {
+	select {
+	case turn <- struct{}{}:
+		defer func() { <-turn }()
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+	for {
+		items, next, err := pricePage(ctx, address)
+		var busy *tooOften
+		if !errors.As(err, &busy) {
+			return items, next, err
+		}
+		select {
+		case <-time.After(busy.wait):
+		case <-ctx.Done():
+			return nil, "", ctx.Err()
+		}
+	}
+}
+
 func pricePage(ctx context.Context, address string) ([]priced, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -153,6 +192,9 @@ func pricePage(ctx context.Context, address string) ([]priced, string, error) {
 	var page struct {
 		Items []priced `json:"Items"`
 		Next  string   `json:"NextPageLink"`
+	}
+	if answer.StatusCode == http.StatusTooManyRequests {
+		return nil, "", &tooOften{cmp.Or(rest.Wait(answer.Header), breath)}
 	}
 	if answer.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(answer.Body, maxPage)).Decode(&page) != nil {
 		return nil, "", unread
@@ -203,6 +245,8 @@ func (a account) list(ctx context.Context, region string) (*priceList, error) {
 	select {
 	case <-r.done:
 		return r.list, r.err
+	case <-time.After(pricesSoon):
+		return nil, unread
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

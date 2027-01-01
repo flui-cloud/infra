@@ -57,6 +57,8 @@ type Faults struct {
 	// Forbidden are the calls this application has no right to.
 	Forbidden []string
 	NoPrices  bool
+	// PricesBusy is how many questions the price list refuses first.
+	PricesBusy int
 	// May are the processors allowed of the kind of a machine, or of every kind
 	// under "cores". Without a number there is room.
 	May map[string]int

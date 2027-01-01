@@ -200,6 +200,16 @@ func TestAzureReading(t *testing.T) {
 			}
 		}
 	})
+	try("a price list that asks to wait", func(t *testing.T, c *azureCase) {
+		f := quickAzure
+		f.PricesBusy = 2
+		c.cloud.SetFaults(f)
+		var l contract.MachinesResult
+		c.told("catalogue.machines", contract.MachinesParams{Location: "italynorth"}, &l)
+		if len(l.Machines) == 0 || l.Machines[0].Offers[0].Hourly == nil {
+			t.Fatalf("%+v", l)
+		}
+	})
 	try("without prices", func(t *testing.T, c *azureCase) {
 		f := quickAzure
 		f.NoPrices = true
