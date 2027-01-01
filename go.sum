@@ -38,8 +38,6 @@ github.com/aws/aws-sdk-go-v2/service/ec2 v1.358.1 h1:iwsTQIvxpjqMdjmigGM+L6p2Ykl
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.358.1/go.mod h1:hjv2XfDcyhAPlFv2/E/MKjR/BHA5cIVL+zjzgJPX1nw=
 github.com/aws/aws-sdk-go-v2/service/freetier v1.27.4 h1:XdoOHbf7kawKKfbkvJlOzRc4jX/9nqjVLGp6irUdJ3g=
 github.com/aws/aws-sdk-go-v2/service/freetier v1.27.4/go.mod h1:Edd81AyPYNtv9G8mZZEBCW4q2wwE9TYLRr/CBZNfqH0=
-github.com/aws/aws-sdk-go-v2/service/iam v1.72.4 h1:VfjkFNCwVdZR9wi01DqrGS57zIp0+jpdLzTEuCxZtxk=
-github.com/aws/aws-sdk-go-v2/service/iam v1.72.4/go.mod h1:83hMuMsDtcT8tbnHOZeCBcESUJO9WDnBdjLEOgciP6U=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33 h1:sPSsDkI3sJxk2u3lWSEjy6mw5SrMqGRiqbRpmMkrYqo=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33/go.mod h1:24yxGt+nd18jR99/rKh3pu25wZguyF4zxLHjQxdYg8I=
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21 h1:JJeP2kcewcEsJ415wvnURP8cPkYdPB6YDYbX+AQPld0=

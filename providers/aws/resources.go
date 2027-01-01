@@ -10,7 +10,6 @@ import (
 
 	"github.com/flui-cloud/infra/aws"
 	"github.com/flui-cloud/infra/contract"
-	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
 	"github.com/flui-cloud/infra/steps"
 )
@@ -157,37 +156,6 @@ func findResources(ctx context.Context, c *protocol.Connection, p contract.FindP
 	for _, r := range found {
 		out.Resources = append(out.Resources, *r)
 	}
-	a, err := open(c)
-	if err != nil {
-		return out, err
-	}
-	users, err := usersWith(ctx, a, want)
-	out.Resources = append(out.Resources, users...)
-	return out, err
-}
-
-func usersWith(ctx context.Context, a account, want map[string]string) ([]contract.Resource, error) {
-	users, err := a.Users(ctx, usersPath)
-	if protocol.Is(err, protocol.PermissionDenied) {
-		// Without this permission no storage key could have been made either.
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := []contract.Resource{}
-	for _, u := range users {
-		full, err := a.User(ctx, u.Name)
-		if protocol.Is(err, protocol.NotFound) {
-			continue
-		}
-		if err != nil {
-			return out, err
-		}
-		if module.Has(full.Tags.Map(), want) {
-			out = append(out, *userResource(full))
-		}
-	}
 	return out, nil
 }
 
@@ -207,7 +175,7 @@ func leavingOrder() []contract.ResourceType {
 	for _, k := range kinds {
 		out = append(out, k.is)
 	}
-	return append(out, contract.TypeIdentity)
+	return out
 }
 
 type deletion = steps.Op[contract.DeleteResourcesParams, deleteState]
@@ -215,7 +183,7 @@ type deletion = steps.Op[contract.DeleteResourcesParams, deleteState]
 var deleteResources = flow("read", map[string]action[contract.DeleteResourcesParams, deleteState]{
 	"read": func(_ context.Context, _ account, op *deletion) (steps.Next, error) {
 		for _, r := range op.Params.Resources {
-			if r.Type != contract.TypeIdentity && !slices.ContainsFunc(kinds, func(k kind) bool { return k.is == r.Type }) {
+			if !slices.ContainsFunc(kinds, func(k kind) bool { return k.is == r.Type }) {
 				return steps.Next{}, protocol.Invalid("resources", "This module does not know how to delete a %s.", r.Type)
 			}
 		}
@@ -224,9 +192,6 @@ var deleteResources = flow("read", map[string]action[contract.DeleteResourcesPar
 	},
 	"do": func(ctx context.Context, a account, op *deletion) (steps.Next, error) {
 		return steps.Drain(op, "do", leavingOrder(), func(r *contract.Resource) (steps.Next, error) {
-			if r.Type == contract.TypeIdentity {
-				return removeUser(ctx, a, op, *r)
-			}
 			return remove(ctx, a, op, kindOf(r.Type), r)
 		})
 	},
@@ -279,27 +244,4 @@ func remove(ctx context.Context, a account, op *deletion, k kind, r *contract.Re
 	}
 	op.State.Asked[r.ID] = true
 	return waiting(goingAway, slowToGo), nil
-}
-
-func removeUser(ctx context.Context, a account, op *deletion, r contract.Resource) (steps.Next, error) {
-	u, err := a.User(ctx, r.ID)
-	if protocol.Is(err, protocol.NotFound) {
-		if op.Young(&r, settle) && !op.State.Asked[r.ID] {
-			return waiting("Waiting for AWS to show what to delete", slowToGo), nil
-		}
-		op.Forget(r.Type, r.ID)
-		return steps.Go("do"), nil
-	}
-	if err != nil {
-		return steps.Next{}, err
-	}
-	if u.Tags.Map()[contract.LabelInstallation] != op.Installation {
-		return steps.Next{}, foreign(r.ID)
-	}
-	if op.State.Asked == nil {
-		op.State.Asked = map[string]bool{}
-	}
-	op.State.Asked[r.ID] = true
-	_, err = dropUser(ctx, a, r.ID)
-	return waiting(goingAway, slowToGo), err
 }

@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	version = "0.1.1"
+	version = "0.2.0"
 	// home answers for the whole account: which regions it has.
 	home     = "us-east-1"
 	patient  = 10 * time.Minute
@@ -42,12 +42,9 @@ const (
 var (
 	paceText   = "3s"
 	settleText = "60s"
-	trustText  = "12s"
 
 	pace   = duration(paceText)
 	settle = duration(settleText)
-	// trust is how long IAM takes to accept a user and its rules everywhere.
-	trust = duration(trustText)
 )
 
 func duration(text string) time.Duration {

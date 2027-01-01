@@ -14,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/freetier"
-	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/pricing"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
@@ -48,7 +47,6 @@ func (c Client) config(region string) sdk.Config {
 	return out
 }
 
-func (c Client) IAM() *iam.Client           { return iam.NewFromConfig(c.config(global)) }
 func (c Client) Pricing() *pricing.Client   { return pricing.NewFromConfig(c.config(global)) }
 func (c Client) FreeTier() *freetier.Client { return freetier.NewFromConfig(c.config(global)) }
 

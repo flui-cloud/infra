@@ -53,6 +53,10 @@ type StorageLocation struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Endpoint string `json:"endpoint"`
+	// PerGbMonth is the published price, before tax.
+	PerGbMonth string `json:"perGbMonth,omitempty"`
+	// OptIn is a place the account has to turn on before using it.
+	OptIn bool `json:"optIn,omitempty"`
 }
 
 type StorageLocationsResult struct {

@@ -202,8 +202,29 @@ type DNSChallenge struct {
 	Credential string `json:"credential"`
 }
 
+// ObjectStorageRule says how Flui gets a place for backups. With key_required
+// the person connects a key made for storage, and Flui makes the buckets with
+// it. They are all named after BackupBuckets, so the key can be kept to them.
 type ObjectStorageRule struct {
+	// Name is how the provider calls it, where it is not its own name.
+	Name           string          `json:"name,omitempty"`
 	Provisioning   string          `json:"provisioning"`
 	ForcePathStyle bool            `json:"forcePathStyle"`
 	Connection     *ConnectionForm `json:"connection,omitempty"`
+	// Locations are the ones known without an account. An endpoint can name a
+	// field of Connection between braces.
+	Locations       []StorageLocation `json:"locations,omitempty"`
+	DefaultLocation string            `json:"defaultLocation,omitempty"`
+	Price           *StoragePrice     `json:"price,omitempty"`
+}
+
+// BackupBuckets is how the name of every bucket Flui makes for backups starts.
+const BackupBuckets = "flui-backups-"
+
+// StoragePrice is where the prices of the locations come from.
+type StoragePrice struct {
+	Currency string `json:"currency"`
+	Source   string `json:"source"`
+	// ReadOn is the day they were read.
+	ReadOn string `json:"readOn"`
 }

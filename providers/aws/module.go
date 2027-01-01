@@ -58,8 +58,6 @@ func Module() module.Module {
 		"volumes.detach":          detachVolume,
 		"volumes.delete":          deleteVolume,
 		"objectStorage.locations": module.Answer(storageLocations),
-		"objectStorage.issueKey":  issueKey,
-		"objectStorage.revokeKey": revokeKey,
 		"console.output":          module.Answer(console),
 		"resources.find":          module.Answer(findResources),
 		"resources.delete":        deleteResources,
@@ -91,7 +89,7 @@ func descriptor() contract.Descriptor {
 		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
-		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "full"},
+		ObjectStorage: storage(),
 	}
 	for i := range places {
 		p := &places[i]

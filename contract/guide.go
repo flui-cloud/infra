@@ -23,9 +23,12 @@ type GuideStep struct {
 	Optional bool          `json:"optional,omitempty"`
 }
 
+// GuideAction is one thing to do on the page. Paste is a text to put there
+// whole, offered with a button that copies it.
 type GuideAction struct {
-	Text string     `json:"text"`
-	Link *GuideLink `json:"link,omitempty"`
+	Text  string     `json:"text"`
+	Paste string     `json:"paste,omitempty"`
+	Link  *GuideLink `json:"link,omitempty"`
 }
 
 type GuideLink struct {

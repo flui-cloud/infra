@@ -25,7 +25,7 @@ func (w awsWorld) SetFaults(f Faults) {
 }
 
 // hasty makes the module wait milliseconds where AWS needs seconds.
-var hastyAWS = map[string]string{"paceText": "10ms", "settleText": "400ms", "trustText": "20ms"}
+var hastyAWS = map[string]string{"paceText": "10ms", "settleText": "400ms"}
 
 func awsAccount(t *testing.T) (*fakeaws.Cloud, *protocol.Connection) {
 	c := fakeaws.New()
@@ -55,11 +55,6 @@ func TestAWS(t *testing.T) {
 		Creations: []Creation{
 			{Method: "servers.create", Named: true, Things: 4, Params: awsServer},
 			{Method: "networks.create", Named: true, Things: 4, Params: awsNetwork},
-			{Method: "objectStorage.issueKey", Things: 1, Params: contract.IssueKeyParams{Bucket: "backups-1", Location: "eu-south-1", Name: "backups"},
-				Usable: func(value json.RawMessage) bool {
-					var k contract.IssuedKey
-					return json.Unmarshal(value, &k) == nil && k.SecretKey == "storage-secret-"+k.AccessKey
-				}},
 		},
 	})
 }
@@ -196,35 +191,6 @@ func TestAWSBehaviour(t *testing.T) {
 		c.told("sshKeys.list", nil, &l)
 		if len(l.Keys) != 1 || l.Keys[0].Name != "theirs" {
 			t.Fatalf("%+v", l)
-		}
-	})
-	try("a storage key opens one bucket, and goes", func(t *testing.T, c *awsCase) {
-		o := c.must("objectStorage.issueKey", contract.IssueKeyParams{Bucket: "backups-1", Name: "Backups"}, nil)
-		if doc := c.cloud.Form("PutUserPolicy").Get("PolicyDocument"); strings.Count(doc, "arn:aws:s3:::") != 2 || !strings.Contains(doc, "arn:aws:s3:::backups-1/*") {
-			t.Fatal(doc)
-		}
-		other := NewRecord("objectStorage.revokeKey", neighbor, "x", contract.RevokeKeyParams{Resources: o.Resources})
-		if o := c.finish(t, c.p, other); o.State != contract.Failed {
-			t.Fatal("another installation took the key away")
-		}
-		for range 2 {
-			c.must("objectStorage.revokeKey", contract.RevokeKeyParams{Resources: o.Resources}, nil)
-		}
-		c.expect(t, 0)
-		c.refused(protocol.InvalidRequest, "not the name of a bucket", "objectStorage.issueKey", contract.IssueKeyParams{Bucket: "a*"})
-	})
-	try("a storage key whose secret was lost does not stay", func(t *testing.T, c *awsCase) {
-		f := quickAWS
-		f.HangAtWrite = 3
-		c.cloud.SetFaults(f)
-		r := NewRecord("objectStorage.issueKey", home, "lost", contract.IssueKeyParams{Bucket: "backups-1", Name: "Backups"})
-		c.until(t, c.p, r, 3)
-		if last := c.cloud.Calls[len(c.cloud.Calls)-1]; last != "CreateAccessKey" || c.cloud.AccessKeys() != 1 {
-			t.Fatal(last)
-		}
-		c.p = c.start(t)
-		if o := c.finish(t, c.p, r); o.State != contract.Done || c.cloud.AccessKeys() != 1 {
-			t.Fatalf("%v, %d keys", o.Error, c.cloud.AccessKeys())
 		}
 	})
 	try("machines", func(t *testing.T, c *awsCase) {

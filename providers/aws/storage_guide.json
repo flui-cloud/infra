@@ -1,0 +1,117 @@
+{
+  "needs": "You need an account that may create users in IAM. The key will open only the backups of Flui, never your servers.",
+  "steps": [
+    {
+      "title": "Create a user for the backups",
+      "why": "Its key opens only the storage of the backups, so it is safe to keep where the backups are made.",
+      "do": [
+        {
+          "text": "Press **Create user** and type **flui-backups** as the name. Leave console access off, then press **Next**, **Next** and **Create user**.",
+          "link": {
+            "label": "Open IAM users",
+            "url": "https://console.aws.amazon.com/iam/home#/users"
+          }
+        },
+        {
+          "text": "Open the user **flui-backups**, then **Add permissions** and **Create inline policy**. Choose **JSON** and put this in place of what is there:",
+          "paste": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::flui-backups-*\",\"arn:aws:s3:::flui-backups-*/*\"]}]}"
+        },
+        {
+          "text": "Press **Next**, type **flui-backups** as the name and press **Create policy**."
+        }
+      ],
+      "shows": {
+        "where": "flui-backups › Create inline policy",
+        "rows": [
+          {
+            "name": "JSON",
+            "mark": "copy"
+          },
+          {
+            "name": "AmazonS3FullAccess",
+            "value": "Opens all your storage",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Create its key",
+      "why": "AWS shows the secret once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Open the user **flui-backups**, then **Security credentials**.",
+          "link": {
+            "label": "Open IAM users",
+            "url": "https://console.aws.amazon.com/iam/home#/users"
+          }
+        },
+        {
+          "text": "Under **Access keys** press **Create access key**, choose **Other**, press **Next** and **Create access key**."
+        },
+        {
+          "text": "Press **Show** and copy the two values."
+        }
+      ],
+      "shows": {
+        "where": "flui-backups › Create access key › Retrieve access keys",
+        "rows": [
+          {
+            "name": "Access key",
+            "value": "AKIA…",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret access key",
+            "value": "wJal…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "accessKey",
+        "secretKey"
+      ]
+    }
+  ],
+  "checks": {
+    "accessKey": {
+      "pattern": "^AKIA[A-Z0-9]{16}$",
+      "example": "AKIAIOSFODNN7EXAMPLE",
+      "mistakes": [
+        {
+          "pattern": "^ASIA",
+          "says": "This is a temporary key, which stops working within hours. Create an access key for a user."
+        },
+        {
+          "pattern": "^\\d{12}$",
+          "says": "This is the number of the account, not a key."
+        }
+      ]
+    },
+    "secretKey": {
+      "pattern": "^[A-Za-z0-9/+=]{40}$",
+      "example": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      "mistakes": [
+        {
+          "pattern": "^AKIA",
+          "says": "This is the access key ID. The secret is the longer one, next to it."
+        }
+      ]
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open AWS CloudShell",
+      "url": "https://console.aws.amazon.com/cloudshell/home"
+    },
+    "does": "It creates a user that can only use the storage of the backups, and its key.",
+    "run": "aws iam create-user --user-name flui-backups > /dev/null 2>&1 || true\naws iam put-user-policy --user-name flui-backups --policy-name flui-backups --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::flui-backups-*\",\"arn:aws:s3:::flui-backups-*/*\"]}]}'\nif [ \"$(aws iam list-access-keys --user-name flui-backups --query 'length(AccessKeyMetadata)' --output text)\" = 2 ]; then\n  echo \"The user flui-backups already has two keys, the most AWS allows. In IAM, delete the one nobody uses and run this again.\"\nelse\n  aws iam create-access-key --user-name flui-backups --output json\nfi",
+    "finds": {
+      "accessKey": "\"AccessKeyId\":\\s*\"([^\"]+)\"",
+      "secretKey": "\"SecretAccessKey\":\\s*\"([^\"]+)\""
+    },
+    "prints": "{\n    \"AccessKey\": {\n        \"UserName\": \"flui-backups\",\n        \"AccessKeyId\": \"AKIAIOSFODNN7EXAMPLE\",\n        \"Status\": \"Active\",\n        \"SecretAccessKey\": \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\n    }\n}"
+  },
+  "remove": "Delete in Flui the backup destinations kept there, then the user flui-backups in IAM."
+}

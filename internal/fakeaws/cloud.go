@@ -67,14 +67,13 @@ type Cloud struct {
 	next   int
 	tokens map[string]*thing
 	asked  map[string]string
-	keys   map[string][]string
 	// Calls are the changes asked for, in order, and Forms what they carried.
 	Calls []string
 	Forms []url.Values
 }
 
 func New() *Cloud {
-	c := &Cloud{tokens: map[string]*thing{}, asked: map[string]string{}, keys: map[string][]string{}}
+	c := &Cloud{tokens: map[string]*thing{}, asked: map[string]string{}}
 	for _, r := range Regions {
 		v := c.network(r, "172.31.0.0/16", nil)
 		v.f["is-default"] = "true"
@@ -89,16 +88,6 @@ func (c *Cloud) SetFaults(f Faults) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.faults, c.writes = f, 0
-}
-
-// AccessKeys counts the keys of all users.
-func (c *Cloud) AccessKeys() (n int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, k := range c.keys {
-		n += len(k)
-	}
-	return n
 }
 
 func (c *Cloud) Writes() int { c.mu.Lock(); defer c.mu.Unlock(); return c.writes }

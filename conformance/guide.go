@@ -3,6 +3,7 @@ package conformance
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -102,5 +103,47 @@ func portable(t *testing.T, pattern string) {
 func linked(t *testing.T, l *contract.GuideLink) {
 	if l != nil && (l.Label == "" || !strings.HasPrefix(l.URL, "https://")) {
 		t.Errorf("%+v is not a link", *l)
+	}
+}
+
+var aField = regexp.MustCompile(`\{(\w+)\}`)
+
+// stored checks that Flui can offer the storage without asking the provider.
+func stored(t *testing.T, r contract.ObjectStorageRule) {
+	if r.Provisioning == "key_required" {
+		if r.Connection == nil {
+			t.Fatal("the storage needs a key and does not say which")
+		}
+		pair := 0
+		for _, f := range r.Connection.Fields {
+			switch {
+			case f.Key == "accessKey" && f.Required && !f.Secret, f.Key == "secretKey" && f.Required && f.Secret:
+				pair++
+			case f.Secret:
+				t.Errorf("%s is secret: beside the key only what goes in an address is kept", f.Key)
+			}
+		}
+		if pair != 2 {
+			t.Error("the key of the storage is asked as accessKey and secretKey")
+		}
+	}
+	if len(r.Locations) == 0 {
+		return
+	}
+	if !slices.ContainsFunc(r.Locations, func(l contract.StorageLocation) bool { return l.ID == r.DefaultLocation }) {
+		t.Errorf("%q is not a location of the storage", r.DefaultLocation)
+	}
+	for _, l := range r.Locations {
+		if l.Name == "" || !strings.HasPrefix(l.Endpoint, "https://") {
+			t.Errorf("incomplete location: %+v", l)
+		}
+		for _, field := range aField.FindAllStringSubmatch(l.Endpoint, -1) {
+			if r.Connection == nil || !slices.ContainsFunc(r.Connection.Fields, func(f contract.ConnectionField) bool { return f.Key == field[1] }) {
+				t.Errorf("the address of %s names %s, which the connection does not have", l.ID, field[1])
+			}
+		}
+		if _, err := strconv.ParseFloat(l.PerGbMonth, 64); r.Price != nil && err != nil {
+			t.Errorf("%s has no price", l.ID)
+		}
 	}
 }
