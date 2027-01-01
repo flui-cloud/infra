@@ -51,7 +51,7 @@ func poolOf(addresses, gateway, dns string) (*pool, error) {
 	}
 	p := &pool{from: from, to: to, prefix: prefix, gateway: gateway, dns: strings.FieldsFunc(dns, func(r rune) bool { return r == ',' || r == ' ' })}
 	if len(p.dns) == 0 {
-		p.dns = []string{"1.1.1.1", "9.9.9.9"}
+		p.dns = []string{"9.9.9.10", "1.1.1.1"}
 	}
 	for _, d := range p.dns {
 		if _, err := netip.ParseAddr(d); err != nil {

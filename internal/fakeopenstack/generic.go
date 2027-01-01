@@ -195,7 +195,7 @@ func (c *Cloud) stand(region string) {
 	if behind {
 		gateway = "10.9.1.1"
 	}
-	s := keep("subnets", "subnet-10.9.1.0/24", "standing", n.id, describes, M{"network_id": n.id, "cidr": "10.9.1.0/24", "gateway_ip": gateway, "enable_dhcp": true, "ip_version": 4.0, "dns_nameservers": []string{"1.1.1.1", "8.8.8.8"}})
+	s := keep("subnets", "subnet-10.9.1.0/24", "standing", n.id, describes, M{"network_id": n.id, "cidr": "10.9.1.0/24", "gateway_ip": gateway, "enable_dhcp": true, "ip_version": 4.0, "dns_nameservers": []string{"9.9.9.10", "1.1.1.1"}})
 	if c.has("security-group") && !c.over(region, "security_group") {
 		g := keep("security-groups", "main", "flui-"+n.id, n.id, true, M{})
 		for _, way := range [][2]string{{"egress", "IPv4"}, {"egress", "IPv6"}, {"ingress", "IPv4"}, {"ingress", "IPv6"}} {

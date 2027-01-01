@@ -73,8 +73,9 @@ func (s site) ranges(network string) []netip.Prefix {
 
 const mostNames = 3
 
-// everybodys are the name servers the setup of a server uses as well.
-var everybodys = []string{"1.1.1.1", "8.8.8.8"}
+// everybodys are the ones a server starts with, until its setup puts the choice
+// of its cluster.
+var everybodys = []string{"9.9.9.10", "1.1.1.1"}
 
 // nameServers are the ones the cloud gives on its public networks, if it shows
 // any.

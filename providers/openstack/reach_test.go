@@ -98,7 +98,7 @@ func TestNameServers(t *testing.T) {
 		return s
 	}
 	for want, subnets := range map[string][]cloud.SubnetInfo{
-		"1.1.1.1 8.8.8.8":     {on("n-1"), on("mine", "10.0.0.2")},
+		"9.9.9.10 1.1.1.1":    {on("n-1"), on("mine", "10.0.0.2")},
 		"192.0.2.1 192.0.2.2": {on("n-1", "192.0.2.1", "2001:db8::1"), on("n-1", "192.0.2.1", "192.0.2.2")},
 	} {
 		s := site{networks: []cloud.NetworkInfo{outerNetwork(true, true)}, subnets: subnets}

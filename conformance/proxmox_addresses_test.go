@@ -56,7 +56,7 @@ func TestProxmoxAddresses(t *testing.T) {
 		withAddresses(c.connection, "192.168.1.50 - 192.168.1.51/24")
 		var one, two, again contract.Server
 		c.must("servers.create", unaddressed("one"), &one)
-		if made := c.cloud.Body("post qemu"); made["ipconfig0"] != "ip=192.168.1.50/24,gw=192.168.1.1" || made["nameserver"] != "1.1.1.1 9.9.9.9" {
+		if made := c.cloud.Body("post qemu"); made["ipconfig0"] != "ip=192.168.1.50/24,gw=192.168.1.1" || made["nameserver"] != "9.9.9.10 1.1.1.1" {
 			t.Fatalf("%+v", made)
 		}
 		c.must("servers.create", unaddressed("two"), &two)
