@@ -106,6 +106,7 @@ func check(ctx context.Context, conn *protocol.Connection, _ module.None) (contr
 	return contract.ConnectionReport{
 		Account:     contract.Account{Fingerprint: "fake:" + account.ID, Label: account.Name, Kind: contract.AccountTrial},
 		Unavailable: []contract.MissingMethod{}, Warnings: []contract.Warning{},
+		Hosts:     []string{"api.fake.example"},
 		Locations: []contract.Location{{ID: location, Name: "Nowhere", Zone: location, Region: "nowhere", Available: true}},
 		Limits:    []contract.Limit{{Name: "servers", Max: 10}},
 	}, nil

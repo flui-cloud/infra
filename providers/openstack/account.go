@@ -42,6 +42,8 @@ type account struct {
 	*cloud.Session
 	// publicNetwork is a name or an id, and addresses is floating or direct.
 	publicNetwork, addresses string
+	// signIn is where the person signs in, as the credential file says.
+	signIn string
 }
 
 func open(ctx context.Context, c *protocol.Connection) (*account, error) {
@@ -59,6 +61,7 @@ func open(ctx context.Context, c *protocol.Connection) (*account, error) {
 	if l.Web, err = webFor(strings.TrimSpace(c.Settings["certificate"])); err != nil {
 		return nil, err
 	}
+	a.signIn = l.AuthURL
 	a.Session, err = cloud.Open(ctx, l)
 	return a, err
 }

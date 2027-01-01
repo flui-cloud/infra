@@ -10,6 +10,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 const version = "0.1.0"
@@ -110,6 +111,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(home.identity.Host, home.compute.Host)
 	out.Account = contract.Account{Fingerprint: "oracle:" + hash(a.tenancy+"\n"+a.compartment, 24), Kind: contract.AccountUnknown}
 	owner, err := home.identity.GetTenancy(ctx, identity.GetTenancyRequest{TenancyId: &a.tenancy})
 	// Not every user may read the name of the account it is in.

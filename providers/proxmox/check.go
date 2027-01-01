@@ -10,6 +10,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 func hash(text string) string {
@@ -130,6 +131,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(c.Settings["address"])
 	v, err := read[struct {
 		Release string `json:"release"`
 		Version string `json:"version"`

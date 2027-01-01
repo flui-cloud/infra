@@ -10,6 +10,7 @@ import (
 	"github.com/flui-cloud/infra/module"
 	cloud "github.com/flui-cloud/infra/openstack"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 // outlook is what one region can do for Flui.
@@ -90,6 +91,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(a.signIn)
 	out.Account = contract.Account{Fingerprint: "openstack:" + a.ProjectID(), Label: a.ProjectName(), Kind: contract.AccountUnknown}
 	regions := a.usable()
 	if len(regions) == 0 {

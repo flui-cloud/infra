@@ -12,8 +12,11 @@ type Money struct {
 
 // Connection
 
+// Hosts are the names the module looks up to reach this account: without them
+// Flui loses the provider.
 type ConnectionReport struct {
 	Account     Account             `json:"account"`
+	Hosts       []string            `json:"hosts,omitempty"`
 	Unavailable []MissingMethod     `json:"unavailable"`
 	Locations   []Location          `json:"locations"`
 	Limits      []Limit             `json:"limits"`

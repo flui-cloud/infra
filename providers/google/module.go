@@ -1,6 +1,7 @@
 package google
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 const (
@@ -105,6 +107,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(cmp.Or(c.Settings["address"], "https://compute.googleapis.com"))
 	project, err := a.Projects.Get(a.project).Context(ctx).Do()
 	if err = said(err); protocol.Is(err, protocol.NotFound) {
 		err = protocol.Invalid("project", "There is no project %s at Google Cloud, or this service account cannot see it.", a.project)

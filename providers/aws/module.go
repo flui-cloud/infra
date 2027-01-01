@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 //go:embed logo.svg
@@ -133,6 +135,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(cmp.Or(a.Address, "https://ec2."+home+".amazonaws.com"))
 	id, err := a.Identity(ctx)
 	if err != nil {
 		return out, err

@@ -2,6 +2,7 @@
 package vultr
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -16,6 +17,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 	"github.com/flui-cloud/infra/steps"
 )
 
@@ -152,6 +154,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(cmp.Or(c.Settings["address"], "https://api.vultr.com"))
 	user, err := asked(ctx, func(ctx context.Context) (*govultr.Account, *http.Response, error) { return a.Account.Get(ctx) })
 	if err != nil {
 		return out, err

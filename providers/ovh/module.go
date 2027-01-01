@@ -10,6 +10,7 @@ import (
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/openstack"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 //go:embed logo.svg
@@ -105,6 +106,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(setting(c, "authUrl", defaultURL))
 	// OVHcloud does not tell a trial from any other project.
 	out.Account = contract.Account{Fingerprint: "ovh:" + s.ProjectID(), Label: s.ProjectName(), Kind: contract.AccountUnknown}
 	regions := usable(s)

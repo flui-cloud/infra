@@ -1,6 +1,7 @@
 package azure
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
+	"github.com/flui-cloud/infra/rest"
 )
 
 const version = "0.1.0"
@@ -110,6 +112,7 @@ func check(ctx context.Context, c *protocol.Connection, _ module.None) (contract
 	if err != nil {
 		return out, err
 	}
+	out.Hosts = rest.Hosts(cmp.Or(c.Settings["address"], manager), cmp.Or(c.Settings["address"], signIn))
 	s, err := a.about.Get(ctx, a.subscription, nil)
 	if err = said(err); protocol.Is(err, protocol.NotFound) {
 		err = protocol.Errorf(protocol.PermissionDenied, "Azure knows no such subscription, or this application has no role in it.")

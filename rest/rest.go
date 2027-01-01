@@ -3,8 +3,10 @@ package rest
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,21 @@ var Web = &http.Client{
 func Private(address string) bool {
 	u, err := url.Parse(address)
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http" && u.Hostname() == "127.0.0.1")
+}
+
+// Hosts are the names in these addresses, once each. A number needs no lookup.
+func Hosts(addresses ...string) []string {
+	var out []string
+	for _, address := range addresses {
+		u, err := url.Parse(strings.TrimSpace(address))
+		if err != nil || u.Hostname() == "" || net.ParseIP(u.Hostname()) != nil {
+			continue
+		}
+		if name := strings.ToLower(u.Hostname()); !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // Unreached is for a call that got no answer to read.
