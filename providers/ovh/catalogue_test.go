@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,30 +23,80 @@ var kinds = map[string][]reflect.Kind{
 	"long": {reflect.Int, reflect.Int64, reflect.Float64}, "double": {reflect.Float64},
 }
 
-// TestPriceListKeepsToItsSchema reads the price list only through fields
-// OVHcloud publishes. PRICE_LIST_SCHEMA names a newer copy of the schema.
-func TestPriceListKeepsToItsSchema(t *testing.T) {
-	path := os.Getenv("PRICE_LIST_SCHEMA")
+type published struct {
+	APIs []struct {
+		Path       string `json:"path"`
+		Operations []struct {
+			Method string `json:"httpMethod"`
+			Answer string `json:"responseType"`
+			Status struct {
+				Value string `json:"value"`
+			} `json:"apiStatus"`
+			Parameters []struct {
+				Name, DataType, ParamType string
+			} `json:"parameters"`
+		} `json:"operations"`
+	} `json:"apis"`
+	Models schema
+}
+
+// publishedIn is the schema kept with the tests, or the newer copy a variable
+// names.
+func publishedIn(t *testing.T, variable, kept string) published {
+	path := os.Getenv(variable)
 	if path == "" {
-		path = "testdata/price-list-schema.json"
+		path = "testdata/" + kept
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var published struct {
-		APIs []struct {
-			Path       string `json:"path"`
-			Operations []struct {
-				Method string `json:"httpMethod"`
-				Answer string `json:"responseType"`
-			} `json:"operations"`
-		} `json:"apis"`
-		Models schema
-	}
-	if err := json.Unmarshal(raw, &published); err != nil {
+	var out published
+	if err := json.Unmarshal(raw, &out); err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// TestDomainsKeepToTheirSchema writes records only through the calls and the
+// fields OVHcloud publishes. DOMAIN_SCHEMA names a newer copy of the schema.
+func TestDomainsKeepToTheirSchema(t *testing.T) {
+	published := publishedIn(t, "DOMAIN_SCHEMA", "domain-schema.json")
+	const models, record = "domain.zone.", "/domain/zone/{zoneName}/record"
+	calls := map[string]string{}
+	for _, a := range published.APIs {
+		for _, o := range a.Operations {
+			takes := []string{}
+			for _, p := range o.Parameters {
+				if p.ParamType != "path" {
+					takes = append(takes, strings.TrimSpace(p.Name+" "+p.DataType))
+				}
+			}
+			slices.Sort(takes)
+			calls[o.Method+" "+a.Path] = strings.Join(takes, ", ") + " > " + o.Answer + " " + o.Status.Value
+		}
+	}
+	for call, want := range map[string]string{
+		"GET " + record: "fieldType " + models + "RecordTypeEnum, subDomain string > long[] PRODUCTION", "POST " + record: models + "RecordCreate > " + models + "Record PRODUCTION",
+		"GET " + record + "/{id}": " > " + models + "Record PRODUCTION", "PUT " + record + "/{id}": models + "RecordUpdate > void PRODUCTION",
+		"DELETE " + record + "/{id}": " > void PRODUCTION", "POST /domain/zone/{zoneName}/refresh": " > void PRODUCTION",
+	} {
+		if calls[call] != want {
+			t.Errorf("%s is now %q", call, calls[call])
+		}
+	}
+	if zones := calls["GET /domain/zone"]; !strings.HasSuffix(zones, "> string[] PRODUCTION") {
+		t.Errorf("the domains are now %q", zones)
+	}
+	published.Models.check(t, models+"Record", reflect.TypeFor[zoneRecord]())
+	published.Models.check(t, models+"RecordCreate", reflect.TypeFor[newRecord]())
+	published.Models.check(t, models+"RecordUpdate", reflect.TypeFor[changedRecord]())
+}
+
+// TestPriceListKeepsToItsSchema reads the price list only through fields
+// OVHcloud publishes. PRICE_LIST_SCHEMA names a newer copy of the schema.
+func TestPriceListKeepsToItsSchema(t *testing.T) {
+	published := publishedIn(t, "PRICE_LIST_SCHEMA", "price-list-schema.json")
 	const models = "order.catalog.public."
 	answers := ""
 	for _, a := range published.APIs {

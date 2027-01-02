@@ -40,6 +40,11 @@ jobs:
         run: |
           curl -fsS -m 60 --retry 3 https://eu.api.ovh.com/v1/order.json -o "$RUNNER_TEMP/order.json"
           PRICE_LIST_SCHEMA="$RUNNER_TEMP/order.json" go test -count=1 ./providers/ovh
+      # The library of OVHcloud only signs the calls: what is in them is checked here.
+      - if: github.event_name == 'schedule'
+        run: |
+          curl -fsS -m 60 --retry 3 https://eu.api.ovh.com/v1/domain.json -o "$RUNNER_TEMP/domain.json"
+          DOMAIN_SCHEMA="$RUNNER_TEMP/domain.json" go test -count=1 ./providers/ovh
       # The library of Vultr leaves out some of the prices.
       - if: github.event_name == 'schedule'
         run: |

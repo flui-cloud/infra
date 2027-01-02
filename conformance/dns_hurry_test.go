@@ -11,6 +11,7 @@ import (
 	"github.com/flui-cloud/infra/contract"
 	"github.com/flui-cloud/infra/internal/fakeazure"
 	"github.com/flui-cloud/infra/internal/fakegoogle"
+	"github.com/flui-cloud/infra/internal/fakeopenstack"
 	"github.com/flui-cloud/infra/internal/fakeoracle"
 	"github.com/flui-cloud/infra/internal/fakevultr"
 	"github.com/flui-cloud/infra/protocol"
@@ -21,7 +22,7 @@ import (
 func TestDNSWaitsItsTurn(t *testing.T) {
 	t.Parallel()
 	const j = "application/json"
-	google, oracle := fakegoogle.New(), fakeoracle.New()
+	google, oracle, ovh := fakegoogle.New(), fakeoracle.New(), fakeopenstack.New()
 	for name, one := range map[string]struct {
 		cloud  http.Handler
 		writes func() int
@@ -33,6 +34,7 @@ func TestDNSWaitsItsTurn(t *testing.T) {
 			saying(429, j, `{"error":{"code":429,"message":"x","errors":[{"reason":"rateLimitExceeded","message":"x"}]}}`)},
 		"azure":  {nil, nil, signedIn(), hastyAzure, saying(429, j, `{"code":"TooManyRequests","message":"x"}`)},
 		"oracle": {oracle, oracle.Writes, opening(oracle), hastyOracle, saying(429, j, `{"code":"TooManyRequests","message":"x"}`)},
+		"ovh":    {ovh, ovh.Writes, domainKey(), hurried, saying(429, j, `{"class":"Client::TooManyRequests","message":"x"}`)},
 		"vultr":  {nil, nil, &protocol.Connection{ID: "c", Secrets: map[string]string{"token": fakevultr.Token}}, hastyVultr, saying(429, j, `{"error":"Rate limit reached","status":429}`)},
 	} {
 		t.Run(name, func(t *testing.T) {

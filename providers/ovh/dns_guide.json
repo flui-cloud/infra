@@ -1,0 +1,128 @@
+{
+  "needs": "You need the OVHcloud account that holds your domains, the one you open the OVHcloud Manager with. It has to be a European one, as for the servers. The key will work only on domains, never on your servers or your orders.",
+  "steps": [
+    {
+      "title": "Open the page that makes the key",
+      "why": "The link fills in the rights for you, and they reach the records of your domains only.",
+      "do": [
+        {
+          "text": "Open the page and sign in with your OVHcloud account, not with the OpenStack user of your servers.",
+          "link": {
+            "label": "Create the key at OVHcloud",
+            "url": "https://auth.eu.ovhcloud.com/api/createToken?GET=/domain/zone&GET=/domain/zone/*/record&GET=/domain/zone/*/record/*&POST=/domain/zone/*/record&PUT=/domain/zone/*/record/*&DELETE=/domain/zone/*/record/*&POST=/domain/zone/*/refresh"
+          }
+        },
+        {
+          "text": "Type **flui-dns** as the name of the application."
+        },
+        {
+          "text": "As validity choose **Unlimited**. With a shorter one your certificates stop renewing when it ends."
+        },
+        {
+          "text": "Check that the rights are the seven listed here. If some are missing, add them by hand."
+        }
+      ],
+      "shows": {
+        "where": "Create API keys › Rights",
+        "rows": [
+          {
+            "name": "GET",
+            "value": "/domain/zone"
+          },
+          {
+            "name": "GET",
+            "value": "/domain/zone/*/record"
+          },
+          {
+            "name": "GET",
+            "value": "/domain/zone/*/record/*"
+          },
+          {
+            "name": "POST",
+            "value": "/domain/zone/*/record"
+          },
+          {
+            "name": "PUT",
+            "value": "/domain/zone/*/record/*"
+          },
+          {
+            "name": "DELETE",
+            "value": "/domain/zone/*/record/*"
+          },
+          {
+            "name": "POST",
+            "value": "/domain/zone/*/refresh"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Copy the three values",
+      "why": "OVHcloud shows them together and only once, so copy all three before leaving the page.",
+      "do": [
+        {
+          "text": "Press **Create keys**."
+        },
+        {
+          "text": "Copy the three values here, each in its own field."
+        }
+      ],
+      "shows": {
+        "where": "Your API keys",
+        "rows": [
+          {
+            "name": "Application Key",
+            "value": "a1b2…",
+            "mark": "copy"
+          },
+          {
+            "name": "Application Secret",
+            "value": "c3d4…",
+            "mark": "copy"
+          },
+          {
+            "name": "Consumer Key",
+            "value": "e5f6…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "applicationKey",
+        "applicationSecret",
+        "consumerKey"
+      ]
+    }
+  ],
+  "checks": {
+    "applicationKey": {
+      "mistakes": [
+        {
+          "pattern": "\\s",
+          "says": "The value has no spaces. Copy it again."
+        },
+        {
+          "pattern": "^user-",
+          "says": "This is the OpenStack user of your servers. Here goes the Application Key."
+        }
+      ]
+    },
+    "applicationSecret": {
+      "mistakes": [
+        {
+          "pattern": "\\s",
+          "says": "The value has no spaces. Copy it again."
+        }
+      ]
+    },
+    "consumerKey": {
+      "mistakes": [
+        {
+          "pattern": "\\s",
+          "says": "The value has no spaces. Copy it again."
+        }
+      ]
+    }
+  },
+  "remove": "Remove in Flui the domains kept there, then delete the key flui-dns in the OVHcloud Manager, under Identity and Access Management, API keys."
+}

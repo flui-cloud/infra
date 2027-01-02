@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	version    = "0.3.0"
+	version    = "0.4.0"
 	defaultURL = "https://auth.cloud.ovh.net/v3"
 	domain     = "Default"
 )
@@ -49,6 +49,15 @@ func duration(text string) time.Duration {
 		panic(err)
 	}
 	return d
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
 }
 
 // connected says whether there is an account to use at all.

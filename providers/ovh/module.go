@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"maps"
 	"slices"
 
 	"github.com/flui-cloud/infra/contract"
@@ -24,7 +25,7 @@ var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
-	return module.New(descriptor(), map[string]protocol.Handler{
+	all := map[string]protocol.Handler{
 		"connection.check":        module.Answer(check),
 		"catalogue.machines":      module.Answer(machines),
 		"catalogue.prices":        module.Answer(getOtherPrices),
@@ -55,9 +56,12 @@ func Module() module.Module {
 		"console.url":             module.Answer(consoleURL),
 		"rescue.enter":            enterRescue,
 		"rescue.leave":            leaveRescue,
+		"dns.zones":               module.Answer(listZones),
 		"resources.find":          module.Answer(findResources),
 		"resources.delete":        deleteResources,
-	})
+	}
+	maps.Copy(all, module.DNSMethods(openDomain, defaultTTL))
+	return module.New(descriptor(), all)
 }
 
 func descriptor() contract.Descriptor {
@@ -66,7 +70,8 @@ func descriptor() contract.Descriptor {
 		Description: "European public cloud, billed by the hour.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.ovhcloud.com/en/public-cloud/", Documentation: "https://help.ovhcloud.com/csm/en-public-cloud-compute",
-			Pricing: "https://www.ovhcloud.com/en/public-cloud/prices/", Support: "https://help.ovhcloud.com/"},
+			Pricing: "https://www.ovhcloud.com/en/public-cloud/prices/", Support: "https://help.ovhcloud.com/",
+			DNSDelegation: "https://docs.ovhcloud.com/en/guides/web-cloud/domains/dns-zone-create"},
 		Connection: contract.ConnectionForm{Kind: "user_password", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "username", Label: "OpenStack username", ProviderLabel: "OS_USERNAME", Hint: "OVH Manager → Public Cloud → Users & Roles",
 				Required: true, Format: contract.FormatText, SavedAs: "accessKey"},
@@ -87,6 +92,7 @@ func descriptor() contract.Descriptor {
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "EUR", Cycle: "hourly", StoppedServersBilled: true, MinimumHourly: "0.0104"},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "full", ForcePathStyle: true},
+		DNS:           dnsRules(),
 		Models: &contract.ModelsRule{Name: "OVHcloud AI Endpoints", Endpoint: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", AnswersFrom: "Europe",
 			Pricing: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
 			Connection: contract.ConnectionForm{Kind: "api_key", Guide: module.Guide(modelsGuide), Fields: []contract.ConnectionField{

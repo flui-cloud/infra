@@ -59,6 +59,8 @@ type Cloud struct {
 	Actions []string
 	mux     *http.ServeMux
 	generic *Options
+	// Domains are only at OVHcloud.
+	Domains *Domains
 }
 
 func New() *Cloud {
@@ -92,6 +94,7 @@ func New() *Cloud {
 	c.compute(compute)
 	c.network(network)
 	c.volumes(volume)
+	c.domains()
 	return c
 }
 
