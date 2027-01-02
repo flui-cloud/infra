@@ -1,5 +1,6 @@
 // Package google is the Google Cloud module: Compute Engine for servers,
-// networks, firewalls, addresses and volumes, Cloud Billing for their prices.
+// networks, firewalls, addresses and volumes, Cloud Billing for their prices,
+// Cloud DNS for domains.
 package google
 
 import (
@@ -19,6 +20,7 @@ import (
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/cloudbilling/v1"
 	"google.golang.org/api/compute/v1"
+	"google.golang.org/api/dns/v1"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 
@@ -31,6 +33,7 @@ import (
 type account struct {
 	*compute.Service
 	billing *cloudbilling.APIService
+	dns     *dns.Service
 	project string
 	who     string
 }
@@ -44,7 +47,7 @@ var (
 // leaves this computer and no address written in it is ever called.
 func signer(key string) (oauth2.TokenSource, error) {
 	return signers.Get(hash(key, 64), 24*time.Hour, func() (oauth2.TokenSource, error) {
-		return google.JWTAccessTokenSourceWithScope([]byte(key), compute.ComputeScope, cloudbilling.CloudBillingReadonlyScope)
+		return google.JWTAccessTokenSourceWithScope([]byte(key), compute.ComputeScope, cloudbilling.CloudBillingReadonlyScope, dns.NdevClouddnsReadwriteScope)
 	})
 }
 
@@ -91,9 +94,13 @@ func (a *account) connect(client *http.Client, address string) error {
 	if a.billing, err = cloudbilling.NewService(context.Background(), option.WithHTTPClient(client)); err != nil {
 		return err
 	}
-	a.UserAgent, a.billing.UserAgent = "flui-provider-google/"+version, "flui-provider-google/"+version
+	if a.dns, err = dns.NewService(context.Background(), option.WithHTTPClient(client)); err != nil {
+		return err
+	}
+	me := "flui-provider-google/" + version
+	a.UserAgent, a.billing.UserAgent, a.dns.UserAgent = me, me, me
 	if address != "" {
-		a.BasePath, a.billing.BasePath = address+"/compute/v1/", address+"/"
+		a.BasePath, a.billing.BasePath, a.dns.BasePath = address+"/compute/v1/", address+"/", address+"/"
 	}
 	return nil
 }
@@ -150,7 +157,7 @@ func reasonOf(g *googleapi.Error) string {
 var (
 	aboutProject    = regexp.MustCompile(`projects/[^/'"\s]+`)
 	aboutAccount    = regexp.MustCompile(`[^\s'"]+@[^\s'"]+\.gserviceaccount\.com`)
-	aboutPermission = regexp.MustCompile(`'?(compute\.[A-Za-z]+\.[A-Za-z]+)'? permission`)
+	aboutPermission = regexp.MustCompile(`'?((?:compute|dns)\.[A-Za-z]+\.[A-Za-z]+)'? permission`)
 )
 
 // The words of Google, as plain makes them.

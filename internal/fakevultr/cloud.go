@@ -60,6 +60,7 @@ func New() *Cloud {
 	c := &Cloud{ACL: []string{"subscriptions", "subscriptions_view", "provisioning", "firewall"}, mux: http.NewServeMux()}
 	c.reading()
 	c.changing()
+	c.domains()
 	return c
 }
 
@@ -77,7 +78,7 @@ func (c *Cloud) Things() []string {
 	defer c.mu.Unlock()
 	out := []string{}
 	for _, t := range c.things {
-		if t.kind != "ssh-keys" {
+		if t.kind != "ssh-keys" && t.kind != "records" {
 			out = append(out, t.kind+" "+t.id)
 		}
 	}
@@ -191,7 +192,7 @@ func (c *Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Vultr takes an id that is not one for another address.
-	if parts := strings.Split(r.URL.Path, "/"); len(parts) > 3 && parts[2] != "regions" && !aUUID.MatchString(parts[3]) {
+	if parts := strings.Split(r.URL.Path, "/"); len(parts) > 3 && !named(parts[2]) && !aUUID.MatchString(parts[3]) {
 		fail(w, 405, "Method not allowed. Must be one of: PATCH")
 		return
 	}
@@ -242,10 +243,18 @@ func (c *Cloud) list(pattern, key string, all func(r *http.Request) ([]any, bool
 			fail(w, 404, "Not found.")
 			return
 		}
-		from, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Query().Get("cursor"), "from-"))
+		cursor := r.URL.Query().Get("cursor")
+		from, _ := strconv.Atoi(strings.TrimPrefix(cursor, "from-"))
+		// The next record is named by its id, so one deleted meanwhile moves nothing.
+		if after, by := strings.CutPrefix(cursor, "next__"); by {
+			for from = 0; from < len(found) && text(found[from].(M)["id"]) < after; from++ {
+			}
+		}
 		to, next := min(from+page, len(found)), ""
 		if to < len(found) {
-			next = "from-" + strconv.Itoa(to)
+			if next = "from-" + strconv.Itoa(to); key == "records" {
+				next = "next__" + text(found[to].(M)["id"])
+			}
 		}
 		answer(w, 200, M{key: found[from:to], "meta": M{"total": len(found), "links": M{"next": next, "prev": ""}}})
 	})

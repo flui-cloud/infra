@@ -71,6 +71,7 @@ type asked struct {
 type Cloud struct {
 	mu     sync.Mutex
 	things []*thing
+	sets   []recordSet
 	tokens map[string]asked
 	faults Faults
 	writes int
@@ -91,7 +92,7 @@ var shared = sync.OnceValue(func() *rsa.PrivateKey {
 })
 
 func New() *Cloud {
-	c := &Cloud{key: shared(), next: 1000, mux: http.NewServeMux(), tokens: map[string]asked{}}
+	c := &Cloud{key: shared(), next: 1000, sets: firstRecords(), mux: http.NewServeMux(), tokens: map[string]asked{}}
 	for _, region := range []string{Region, Second} {
 		n := c.network(region, M{"displayName": standing, "cidrBlocks": []any{"10.9.0.0/16"}})
 		c.add("subnet", region, "AVAILABLE", M{"displayName": standing, "vcnId": n.id, "cidrBlock": "10.9.0.0/16", "virtualRouterIp": "10.9.0.1", "securityListIds": []any{n.f["defaultSecurityListId"]}})
@@ -108,6 +109,7 @@ func New() *Cloud {
 	c.addresses()
 	c.volumes()
 	c.servers()
+	c.domains()
 	return c
 }
 

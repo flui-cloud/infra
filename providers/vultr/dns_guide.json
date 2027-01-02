@@ -1,0 +1,111 @@
+{
+  "needs": "You need the owner of the account, or a user with the permission Manage Users. The key will work only on your domains, never on your servers.",
+  "steps": [
+    {
+      "title": "Create a user for the domains",
+      "why": "The key of a service user can do only what its policy says: here, your domains and nothing else.",
+      "do": [
+        {
+          "text": "Press the name of your organization at the top, **Manage Organization**, then **Users** and **Add User**.",
+          "link": {
+            "label": "Open Vultr",
+            "url": "https://console.vultr.com/"
+          }
+        },
+        {
+          "text": "Choose **Service User**, type **flui-dns** as the name and an email address of yours."
+        },
+        {
+          "text": "Under **Policies** pick **Manage DNS**, then press **Review and add** and **Add service user**."
+        }
+      ],
+      "shows": {
+        "where": "Add User › Policies",
+        "rows": [
+          {
+            "name": "Manage DNS",
+            "mark": "copy"
+          },
+          {
+            "name": "Manage Users",
+            "value": "Opens the whole account",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Create its key",
+      "why": "Vultr shows it once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Open the user **flui-dns** and, under **API Access**, press **Create API Key**, then **Generate API Key**."
+        },
+        {
+          "text": "Copy the key, tick the box and press **Finalize Key Generation**."
+        }
+      ],
+      "shows": {
+        "where": "Users › flui-dns › API Access",
+        "rows": [
+          {
+            "name": "API Key",
+            "value": "ABCD…",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "token"
+      ]
+    },
+    {
+      "title": "Let only Flui use it",
+      "why": "A key that answers a single address is of no use to anybody else.",
+      "do": [
+        {
+          "text": "In the same page, under **Access Control List**, press **Add IP to Allowlist**."
+        },
+        {
+          "text": "Type **{address}** with prefix **32** and press **Add Subnet**."
+        },
+        {
+          "text": "If **Any IPv4** and **Any IPv6** are on, turn them off after that."
+        }
+      ],
+      "shows": {
+        "where": "API Access › Access Control List",
+        "rows": [
+          {
+            "name": "{address} / 32",
+            "value": "Allowed",
+            "mark": "copy"
+          },
+          {
+            "name": "Any IPv4",
+            "value": "Off"
+          },
+          {
+            "name": "Any IPv6",
+            "value": "Off"
+          }
+        ]
+      }
+    }
+  ],
+  "checks": {
+    "token": {
+      "mistakes": [
+        {
+          "pattern": "\\s",
+          "says": "The key has no spaces. Copy it again."
+        },
+        {
+          "pattern": "^\\S{1,19}$",
+          "says": "This is too short to be the whole key."
+        }
+      ]
+    }
+  },
+  "remove": "Remove in Flui the domains kept there, then delete the user flui-dns in Vultr."
+}

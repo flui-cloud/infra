@@ -22,6 +22,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/dns/armdns"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armresources/v3"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
@@ -57,6 +58,8 @@ type account struct {
 	groups    *armresources.ResourceGroupsClient
 	services  *armresources.ProvidersClient
 	about     *armsubscriptions.Client
+	domains   *armdns.ZonesClient
+	records   *armdns.RecordSetsClient
 }
 
 var (
@@ -125,7 +128,7 @@ func (a account) connect(by azcore.TokenCredential, endpoint string) (account, e
 		o.Cloud = cloud.Configuration{Services: map[cloud.ServiceName]cloud.ServiceConfiguration{cloud.ResourceManager: {Endpoint: endpoint, Audience: manager}}}
 		o.InsecureAllowCredentialWithHTTP = true
 	}
-	var all [12]error
+	var all [14]error
 	a.vms, all[0] = armcompute.NewVirtualMachinesClient(a.subscription, by, o)
 	a.disks, all[1] = armcompute.NewDisksClient(a.subscription, by, o)
 	a.skus, all[2] = armcompute.NewResourceSKUsClient(a.subscription, by, o)
@@ -138,6 +141,8 @@ func (a account) connect(by azcore.TokenCredential, endpoint string) (account, e
 	a.services, all[9] = armresources.NewProvidersClient(a.subscription, by, o)
 	a.about, all[10] = armsubscriptions.NewClient(by, o)
 	a.usage, all[11] = armcompute.NewUsageClient(a.subscription, by, o)
+	a.domains, all[12] = armdns.NewZonesClient(a.subscription, by, o)
+	a.records, all[13] = armdns.NewRecordSetsClient(a.subscription, by, o)
 	return a, errors.Join(all[:]...)
 }
 
@@ -198,11 +203,13 @@ func messageOf(e *azcore.ResponseError) string {
 	raw, err := runtime.Payload(e.RawResponse)
 	var body struct {
 		Error struct{ Message string }
+		// Message is where the DNS of Azure says it.
+		Message string
 	}
 	if err != nil || json.Unmarshal(raw, &body) != nil {
 		return ""
 	}
-	return body.Error.Message
+	return cmp.Or(body.Error.Message, body.Message)
 }
 
 // unsigned is why Azure gave no token.

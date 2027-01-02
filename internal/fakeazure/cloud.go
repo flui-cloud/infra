@@ -80,6 +80,7 @@ type thing struct {
 type Cloud struct {
 	mu     sync.Mutex
 	things []*thing
+	sets   []*recordSet
 	// on are the services turned on, and there says the resource group is.
 	on     map[string]time.Time
 	there  bool
@@ -95,7 +96,7 @@ type Cloud struct {
 
 // New is a subscription with a resource group and a network in it.
 func New() *Cloud {
-	c := &Cloud{next: 10, there: true, on: map[string]time.Time{"microsoft.compute": {}, "microsoft.network": {}}}
+	c := &Cloud{next: 10, there: true, sets: firstRecords(), on: map[string]time.Time{"microsoft.compute": {}, "microsoft.network": {}}}
 	n := c.add(networks, standing, M{"location": Region, "tags": M{"flui-id": "0000feed"}, "properties": M{"provisioningState": "Succeeded", "addressSpace": M{"addressPrefixes": []any{"10.9.0.0/16"}}}})
 	n.f["properties"].(M)["subnets"] = []any{c.subnet(n, M{"name": "one", "properties": M{"addressPrefix": "10.9.0.0/16"}})}
 	n.made = time.Time{}

@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"maps"
 
 	"google.golang.org/api/compute/v1"
 
@@ -15,7 +16,7 @@ import (
 )
 
 const (
-	version  = "0.1.0"
+	version  = "0.2.0"
 	mainRole = "main"
 )
 
@@ -27,7 +28,7 @@ var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
-	return module.New(descriptor(), map[string]protocol.Handler{
+	methods := map[string]protocol.Handler{
 		"connection.check":      module.Answer(check),
 		"catalogue.machines":    module.Answer(machines),
 		"catalogue.prices":      module.Answer(otherPrices),
@@ -59,7 +60,10 @@ func Module() module.Module {
 		"console.output":        module.Answer(console),
 		"resources.find":        module.Answer(findResources),
 		"resources.delete":      deleteResources,
-	})
+		"dns.zones":             module.Answer(listZones),
+	}
+	maps.Copy(methods, module.DNSMethods(openDomain, defaultTTL))
+	return module.New(descriptor(), methods)
 }
 
 func descriptor() contract.Descriptor {
@@ -68,7 +72,8 @@ func descriptor() contract.Descriptor {
 		Description: "Worldwide cloud, billed by the second.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://cloud.google.com/", Documentation: "https://cloud.google.com/compute/docs",
-			Credentials: "https://console.cloud.google.com/iam-admin/serviceaccounts", Pricing: "https://cloud.google.com/compute/all-pricing", Support: "https://cloud.google.com/support"},
+			Credentials: "https://console.cloud.google.com/iam-admin/serviceaccounts", Pricing: "https://cloud.google.com/compute/all-pricing", Support: "https://cloud.google.com/support",
+			DNSDelegation: "https://cloud.google.com/dns/docs/update-name-servers"},
 		Connection: contract.ConnectionForm{Kind: "service_account", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "serviceAccountKey", Label: "Service account key", ProviderLabel: "JSON key",
 				Hint:   "Google Cloud console → IAM and admin → Service accounts → Keys → Add key → JSON. Paste the whole file. The project needs the Compute Engine API turned on.",
@@ -88,6 +93,7 @@ func descriptor() contract.Descriptor {
 		Volumes:  &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: smallest, StepGb: 1},
 		Billing:  &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
 	}
+	d.DNS = dnsRules(d.Connection.Fields)
 	for i := range places {
 		p := &places[i]
 		d.Locations = append(d.Locations, contract.KnownLocation{ID: p.id, Name: p.name, Country: p.country, CountryCode: p.code, Latitude: &p.lat, Longitude: &p.lon})

@@ -60,7 +60,11 @@ func (c *Cloud) signed(r *http.Request) bool {
 		Iss, Scope string
 		Exp        int64
 	}
-	return json.Unmarshal(said, &claims) == nil && claims.Iss == Email && claims.Exp > time.Now().Unix() && strings.Contains(claims.Scope, "/auth/compute")
+	scope := "/auth/compute"
+	if strings.HasPrefix(r.URL.Path, "/dns/") {
+		scope = "/auth/ndev.clouddns.readwrite"
+	}
+	return json.Unmarshal(said, &claims) == nil && claims.Iss == Email && claims.Exp > time.Now().Unix() && strings.Contains(claims.Scope, scope)
 }
 
 func (c *Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -72,8 +76,11 @@ func (c *Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	off := c.faults.Off
 	c.mu.Unlock()
 	service := "compute"
-	if strings.HasPrefix(r.URL.Path, "/v1/") {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/v1/"):
 		service = "cloudbilling"
+	case strings.HasPrefix(r.URL.Path, "/dns/"):
+		service = "dns"
 	}
 	if slices.Contains(off, service) {
 		answer(w, 403, M{"error": M{"code": 403, "message": service + " has not been used in project " + Project + " before or it is disabled.", "status": "PERMISSION_DENIED",

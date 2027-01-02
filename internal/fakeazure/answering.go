@@ -103,6 +103,10 @@ func (c *Cloud) change(w http.ResponseWriter, r *http.Request, path []string, bo
 	}
 	if failure != nil {
 		c.mu.Unlock()
+		if aboutDNS(path) && failure.Code != "AuthorizationFailed" && failure.Code != "ParentResourceNotFound" {
+			answer(w, failure.Status, M{"code": failure.Code, "message": failure.Message})
+			return
+		}
 		fail(w, *failure)
 		return
 	}
@@ -149,6 +153,8 @@ func kindIn(path []string) string {
 
 func (c *Cloud) write(r *http.Request, path []string, body M) (int, any, *Failure) {
 	switch {
+	case aboutDNS(path):
+		return c.writeDNS(r, path, body)
 	case kindIn(path) == "group" && r.Method == http.MethodPut:
 		if text(body["location"]) == "" {
 			return 0, nil, invalid("LocationRequired", "The location property is required for this definition.")
@@ -199,6 +205,10 @@ func (c *Cloud) groupBody() M {
 }
 
 func (c *Cloud) read(w http.ResponseWriter, r *http.Request, path []string) {
+	if aboutDNS(path) {
+		c.readDNS(w, r, path)
+		return
+	}
 	if slices.Contains(c.faults.Forbidden, "get "+kindIn(path)) || slices.Contains(c.faults.Forbidden, "get") {
 		fail(w, Failure{403, "AuthorizationFailed", "The client does not have authorization to perform action."})
 		return

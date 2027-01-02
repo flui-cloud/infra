@@ -1,0 +1,217 @@
+{
+  "needs": "You need the Owner role on the subscription that holds your domains. The key will work only on domains, never on your servers.",
+  "steps": [
+    {
+      "title": "Create an application for the domains",
+      "why": "A sign-in made only for your domains, so it is safe to keep where certificates are made.",
+      "do": [
+        {
+          "text": "Open the list of applications and press **New registration**.",
+          "link": {
+            "label": "Open App registrations",
+            "url": "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+          }
+        },
+        {
+          "text": "Type **flui-dns** as the name and press **Register**. Leave the rest as it is."
+        },
+        {
+          "text": "Azure opens the page of the application. Copy the two values marked here."
+        }
+      ],
+      "shows": {
+        "where": "App registrations › flui-dns › Overview",
+        "rows": [
+          {
+            "name": "Display name",
+            "value": "flui-dns"
+          },
+          {
+            "name": "Application (client) ID",
+            "value": "7c1e…41a0",
+            "mark": "copy"
+          },
+          {
+            "name": "Object ID",
+            "mark": "not"
+          },
+          {
+            "name": "Directory (tenant) ID",
+            "value": "b05f…9d23",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "client",
+        "tenant"
+      ]
+    },
+    {
+      "title": "Create its key",
+      "why": "The key is the password of the application. Azure shows it once, so copy it before leaving the page.",
+      "do": [
+        {
+          "text": "Open the application **flui-dns** again, then **Certificates & secrets**.",
+          "link": {
+            "label": "Open App registrations",
+            "url": "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+          }
+        },
+        {
+          "text": "Press **New client secret**, choose how long it lasts, press **Add**. When it ends, domains and certificates stop being renewed: connect a new key in Flui before then."
+        },
+        {
+          "text": "Copy the column **Value**."
+        }
+      ],
+      "shows": {
+        "where": "flui-dns › Certificates & secrets",
+        "rows": [
+          {
+            "name": "Expires",
+            "value": "30 Jun 2027"
+          },
+          {
+            "name": "Value",
+            "value": "Qx8~…",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret ID",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "clientSecret"
+      ]
+    },
+    {
+      "title": "Choose the subscription",
+      "why": "The one that holds your domains.",
+      "do": [
+        {
+          "text": "Open the list of subscriptions.",
+          "link": {
+            "label": "Open Subscriptions",
+            "url": "https://portal.azure.com/#view/Microsoft_Azure_Billing/SubscriptionsBlade"
+          }
+        },
+        {
+          "text": "Copy the **Subscription ID** of the one to use."
+        }
+      ],
+      "shows": {
+        "where": "Subscriptions",
+        "rows": [
+          {
+            "name": "Subscription name",
+            "value": "Pay-as-you-go"
+          },
+          {
+            "name": "Subscription ID",
+            "value": "e94a…07bc",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "subscription"
+      ]
+    },
+    {
+      "title": "Let it change your domains",
+      "why": "The role DNS Zone Contributor opens the domains and nothing else: no servers, no other people.",
+      "do": [
+        {
+          "text": "In the subscription, open **Access control (IAM)**, then **Add** and **Add role assignment**.",
+          "link": {
+            "label": "Open Subscriptions",
+            "url": "https://portal.azure.com/#view/Microsoft_Azure_Billing/SubscriptionsBlade"
+          }
+        },
+        {
+          "text": "Under **Job function roles**, search for **DNS Zone Contributor**, choose it and press **Next**."
+        },
+        {
+          "text": "Press **Select members**, search for **flui-dns**, then **Review + assign**."
+        }
+      ],
+      "shows": {
+        "where": "Access control (IAM) › Add role assignment",
+        "rows": [
+          {
+            "name": "Job function roles",
+            "value": "DNS Zone Contributor",
+            "mark": "copy"
+          },
+          {
+            "name": "Private DNS Zone Contributor",
+            "mark": "not"
+          },
+          {
+            "name": "Members",
+            "value": "flui-dns",
+            "mark": "copy"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Keep it to one resource group",
+      "why": "Only if you gave the role in a resource group instead of the whole subscription.",
+      "do": [
+        {
+          "text": "Type the name of the resource group that holds the domains."
+        }
+      ],
+      "fields": [
+        "resourceGroup"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "client": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "7c1e0f52-6b1d-4c8e-9f3a-5d2b8e6c41a0"
+    },
+    "tenant": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "b05f3a71-2c94-4e6d-8a17-3f60c1e29d23"
+    },
+    "subscription": {
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "example": "e94a6d18-7f35-4b02-a6c9-1d84f25e07bc"
+    },
+    "clientSecret": {
+      "mistakes": [
+        {
+          "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+          "says": "This is the Secret ID. Copy the column Value, next to it."
+        },
+        {
+          "pattern": "^\\S{1,19}$",
+          "says": "This is too short to be the whole key."
+        }
+      ]
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open Azure Cloud Shell",
+      "url": "https://shell.azure.com"
+    },
+    "does": "Choose Bash if it asks. The command creates an application that can only work on your domains, and its key, which lasts one year: connect a new one in Flui before it ends, or your certificates stop renewing.",
+    "run": "SUB=$(az account show --query id -o tsv)\naz ad sp create-for-rbac --name flui-dns-$RANDOM --role \"DNS Zone Contributor\" --scopes /subscriptions/$SUB\necho \"subscription: $SUB\"",
+    "finds": {
+      "client": "\"appId\":\\s*\"([^\"]+)\"",
+      "clientSecret": "\"password\":\\s*\"([^\"]+)\"",
+      "tenant": "\"tenant\":\\s*\"([^\"]+)\"",
+      "subscription": "subscription:\\s*([0-9a-fA-F-]{36})"
+    },
+    "prints": "{\n  \"appId\": \"7c1e0f52-6b1d-4c8e-9f3a-5d2b8e6c41a0\",\n  \"displayName\": \"flui-dns-12345\",\n  \"password\": \"EXAMPLE-not-a-real-key-000000000000\",\n  \"tenant\": \"b05f3a71-2c94-4e6d-8a17-3f60c1e29d23\"\n}\nsubscription: e94a6d18-7f35-4b02-a6c9-1d84f25e07bc"
+  },
+  "remove": "Remove in Flui the domains kept there, then delete in App registrations the applications whose name starts with flui-dns."
+}

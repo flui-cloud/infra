@@ -1,0 +1,216 @@
+{
+  "needs": "You need a user in the group Administrators. The key will work only on your domains, never on your servers.",
+  "steps": [
+    {
+      "title": "Create a user for the domains",
+      "why": "Its key opens only your domains, so it is safe to keep where certificates are made.",
+      "do": [
+        {
+          "text": "Choose your domain, usually **Default**. Under **User management**, create a user with **flui-dns** as last name and username, and any email address of yours.",
+          "link": {
+            "label": "Open your domains",
+            "url": "https://cloud.oracle.com/identity/domains"
+          }
+        },
+        {
+          "text": "In the same place create a group called **flui-dns** and add the user to it."
+        }
+      ],
+      "shows": {
+        "where": "Default domain › User management",
+        "rows": [
+          {
+            "name": "Users",
+            "value": "flui-dns",
+            "mark": "copy"
+          },
+          {
+            "name": "Groups",
+            "value": "flui-dns",
+            "mark": "copy"
+          },
+          {
+            "name": "Administrators",
+            "value": "Opens the whole account",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Say what it may open",
+      "why": "These two lines let it read and change records, and nothing else. It cannot delete a domain.",
+      "do": [
+        {
+          "text": "Press **Create Policy**, type **flui-dns** as name and description, and choose the root compartment.",
+          "link": {
+            "label": "Open policies",
+            "url": "https://cloud.oracle.com/identity/domains/policies"
+          }
+        },
+        {
+          "text": "Turn on **Show manual editor** and paste:",
+          "paste": "Allow group flui-dns to read dns-zones in tenancy\nAllow group flui-dns to use dns-records in tenancy"
+        }
+      ],
+      "shows": {
+        "where": "Create Policy › Policy Builder",
+        "rows": [
+          {
+            "name": "Show manual editor",
+            "mark": "copy"
+          },
+          {
+            "name": "Common policy templates",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Create the key",
+      "why": "Oracle makes a pair: it keeps one half, and you give the other to Flui.",
+      "do": [
+        {
+          "text": "Open the user **flui-dns**, then **API keys**.",
+          "link": {
+            "label": "Open your domains",
+            "url": "https://cloud.oracle.com/identity/domains"
+          }
+        },
+        {
+          "text": "Press **Add API key** and choose **Generate API key pair**."
+        },
+        {
+          "text": "Press **Download private key**, then **Add**."
+        },
+        {
+          "text": "Choose here the file that was downloaded."
+        }
+      ],
+      "shows": {
+        "where": "Add API key",
+        "rows": [
+          {
+            "name": "Download private key",
+            "mark": "copy"
+          },
+          {
+            "name": "Download public key",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "privateKey"
+      ]
+    },
+    {
+      "title": "Copy the configuration",
+      "why": "It tells Flui which account and which region the key belongs to.",
+      "do": [
+        {
+          "text": "After **Add**, Oracle shows the **Configuration file preview**. Copy all of it."
+        },
+        {
+          "text": "If you closed it, open the menu next to the key and choose **View configuration file**.",
+          "link": {
+            "label": "Open your domains",
+            "url": "https://cloud.oracle.com/identity/domains"
+          }
+        }
+      ],
+      "shows": {
+        "where": "Configuration file preview",
+        "rows": [
+          {
+            "name": "[DEFAULT]",
+            "mark": "copy"
+          },
+          {
+            "name": "user",
+            "value": "ocid1.user…",
+            "mark": "copy"
+          },
+          {
+            "name": "fingerprint",
+            "value": "20:3b:…",
+            "mark": "copy"
+          },
+          {
+            "name": "tenancy",
+            "value": "ocid1.tenancy…",
+            "mark": "copy"
+          },
+          {
+            "name": "region",
+            "value": "eu-milan-1",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "configuration"
+      ]
+    },
+    {
+      "title": "Choose a compartment",
+      "why": "Without a choice, Flui looks for the domains in the root of the account.",
+      "do": [
+        {
+          "text": "Paste the OCID of a compartment only if the domains are in one."
+        }
+      ],
+      "fields": [
+        "compartment"
+      ],
+      "optional": true
+    }
+  ],
+  "checks": {
+    "privateKey": {
+      "pattern": "-----BEGIN (RSA )?PRIVATE KEY-----[\\s\\S]+-----END (RSA )?PRIVATE KEY-----",
+      "mistakes": [
+        {
+          "pattern": "BEGIN PUBLIC KEY",
+          "says": "This is the public key. Choose the file of the private one."
+        },
+        {
+          "pattern": "^ssh-|OPENSSH",
+          "says": "This is an SSH key. Flui needs the API key downloaded from Oracle."
+        },
+        {
+          "pattern": "ENCRYPTED",
+          "says": "This key has a password. Create one from Oracle’s page, which has none."
+        }
+      ]
+    },
+    "configuration": {
+      "pattern": "\\bfingerprint\\s*=[\\s\\S]*\\w",
+      "mistakes": [
+        {
+          "pattern": "^\\s*ocid1\\.",
+          "says": "This is one value. Copy the whole text of the preview."
+        }
+      ]
+    },
+    "compartment": {
+      "pattern": "^ocid1\\.(compartment|tenancy)\\.",
+      "example": "ocid1.compartment.oc1..example"
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open Oracle Cloud",
+      "url": "https://cloud.oracle.com/"
+    },
+    "does": "It creates a user that can only change the records of your domains, and its key. Run it in Cloud Shell: press the icon of the terminal at the top of the page.",
+    "run": "made() { oci iam \"$@\" --name flui-dns --query 'data[0].id' --raw-output 2>/dev/null; }\nabout='--name flui-dns --description Domains'\nuser=$(made user list); group=$(made group list)\n[ -n \"$user\" ] || user=$(oci iam user create $about --email flui-dns@example.com --query data.id --raw-output)\n[ -n \"$group\" ] || group=$(oci iam group create $about --query data.id --raw-output)\noci iam group add-user --group-id \"$group\" --user-id \"$user\" > /dev/null 2>&1\naccount=$(oci iam group get --group-id \"$group\" --query 'data.\"compartment-id\"' --raw-output)\n[ -n \"$(made policy list --compartment-id \"$account\")\" ] || oci iam policy create $about --compartment-id \"$account\" --statements '[\"Allow group flui-dns to read dns-zones in tenancy\", \"Allow group flui-dns to use dns-records in tenancy\"]' > /dev/null\nopenssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out flui-dns.pem 2> /dev/null\nopenssl rsa -pubout -in flui-dns.pem -out flui-dns.pub 2> /dev/null\nprint=$(oci iam user api-key upload --user-id \"$user\" --key-file flui-dns.pub --query data.fingerprint --raw-output)\nif [ -n \"$print\" ]; then printf '[DEFAULT]\\nuser=%s\\nfingerprint=%s\\ntenancy=%s\\nregion=%s\\n' \"$user\" \"$print\" \"$account\" \"$OCI_REGION\"; cat flui-dns.pem\nelse echo \"No key was added. Oracle allows three for each user: delete one of flui-dns that nobody uses and run this again.\"; fi\nrm -f flui-dns.pem flui-dns.pub",
+    "finds": {
+      "configuration": "(\\[DEFAULT\\][\\s\\S]*?region=\\S+)",
+      "privateKey": "(-----BEGIN (?:RSA )?PRIVATE KEY-----[\\s\\S]+?-----END (?:RSA )?PRIVATE KEY-----)"
+    },
+    "prints": "[DEFAULT]\nuser=ocid1.user.oc1..example\nfingerprint=20:3b:97:13:55:1c:5b:0d:d3:37:d8:50:4e:c5:3a:34\ntenancy=ocid1.tenancy.oc1..example\nregion=eu-milan-1\n-----BEGIN PRIVATE KEY-----\nEXAMPLE\n-----END PRIVATE KEY-----"
+  },
+  "remove": "Remove in Flui the domains kept there, then delete the user, the group and the policy called flui-dns."
+}

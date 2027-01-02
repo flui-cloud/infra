@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"maps"
 
 	"github.com/oracle/oci-go-sdk/v65/identity"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/flui-cloud/infra/rest"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 //go:embed logo.svg
 var logo []byte
@@ -23,7 +24,7 @@ var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
-	return module.New(descriptor(), map[string]protocol.Handler{
+	methods := map[string]protocol.Handler{
 		"connection.check":      module.Answer(check),
 		"catalogue.machines":    module.Answer(machines),
 		"catalogue.prices":      module.Answer(otherPrices),
@@ -54,7 +55,10 @@ func Module() module.Module {
 		"volumes.delete":        deleteVolume,
 		"resources.find":        module.Answer(findResources),
 		"resources.delete":      deleteResources,
-	})
+		"dns.zones":             module.Answer(listZones),
+	}
+	maps.Copy(methods, module.DNSMethods(openDomain, defaultTTL))
+	return module.New(descriptor(), methods)
 }
 
 func descriptor() contract.Descriptor {
@@ -63,7 +67,8 @@ func descriptor() contract.Descriptor {
 		Description: "Worldwide cloud, with an ARM machine free for everybody.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://www.oracle.com/cloud/", Documentation: "https://docs.oracle.com/iaas/Content/home.htm",
-			Credentials: "https://cloud.oracle.com/identity/domains/my-profile/auth-tokens", Pricing: "https://www.oracle.com/cloud/price-list/", Support: "https://support.oracle.com/"},
+			Credentials: "https://cloud.oracle.com/identity/domains/my-profile/auth-tokens", Pricing: "https://www.oracle.com/cloud/price-list/", Support: "https://support.oracle.com/",
+			DNSDelegation: "https://docs.oracle.com/en-us/iaas/Content/DNS/Concepts/gettingstarted_topic-Delegating_Your_Zone.htm"},
 		Connection: contract.ConnectionForm{Kind: "api_key", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "configuration", Label: "Configuration", ProviderLabel: "Configuration file preview",
 				Hint:     "Oracle Cloud console → your profile → Tokens and keys → API keys → Add API key. Download the private key, press Add, and paste here the text that is shown.",
@@ -86,6 +91,7 @@ func descriptor() contract.Descriptor {
 		Billing:       &contract.BillingRules{Currency: currency, Cycle: "hourly", SystemDiskBilled: true},
 		ObjectStorage: storage(),
 	}
+	d.DNS = dnsRules(d.Connection.Fields)
 	for i := range places {
 		p := &places[i]
 		d.Locations = append(d.Locations, contract.KnownLocation{ID: p.id, Name: p.name, Country: p.country, CountryCode: p.code, Latitude: &p.lat, Longitude: &p.lon})

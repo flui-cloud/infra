@@ -1,5 +1,6 @@
 // Package oracle is the Oracle Cloud module: Compute, Networking and Block
-// Volume for what Flui makes, the public price list for what it costs.
+// Volume for what Flui makes, DNS for domains, the public price list for what
+// it costs.
 package oracle
 
 import (
@@ -19,6 +20,7 @@ import (
 
 	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/core"
+	"github.com/oracle/oci-go-sdk/v65/dns"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 
 	"github.com/flui-cloud/infra/module"
@@ -128,6 +130,7 @@ type region struct {
 	network     core.VirtualNetworkClient
 	storage     core.BlockstorageClient
 	identity    identity.IdentityClient
+	domains     dns.DnsClient
 }
 
 func (a account) in(name string) (region, error) {
@@ -141,14 +144,19 @@ func (a account) in(name string) (region, error) {
 	base.Configuration.RetryPolicy, base.Configuration.CircuitBreaker = &never, nil
 	r.compute, r.network = core.ComputeClient{BaseClient: base}, core.VirtualNetworkClient{BaseClient: base}
 	r.storage, r.identity = core.BlockstorageClient{BaseClient: base}, identity.IdentityClient{BaseClient: base}
+	r.domains = dns.DnsClient{BaseClient: base}
+	r.domains.SetRegion(name)
 	r.compute.SetRegion(name)
 	r.network.SetRegion(name)
 	r.storage.SetRegion(name)
 	r.identity.SetRegion(name)
-	for _, one := range []*common.BaseClient{&r.compute.BaseClient, &r.network.BaseClient, &r.storage.BaseClient, &r.identity.BaseClient} {
+	for _, one := range []*common.BaseClient{&r.compute.BaseClient, &r.network.BaseClient, &r.storage.BaseClient, &r.identity.BaseClient, &r.domains.BaseClient} {
 		one.BasePath = apiVersion
+		if one == &r.domains.BaseClient {
+			one.BasePath = dnsVersion
+		}
 		if a.endpoint != "" {
-			one.Host, one.BasePath = a.endpoint, name+"/"+apiVersion
+			one.Host, one.BasePath = a.endpoint, name+"/"+one.BasePath
 		}
 		if !strings.HasPrefix(one.Host, "https://") && a.endpoint == "" {
 			return r, protocol.Invalid("location", "Oracle Cloud has no region %s.", name)

@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"maps"
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
@@ -15,7 +16,7 @@ import (
 	"github.com/flui-cloud/infra/rest"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 //go:embed logo.svg
 var logo []byte
@@ -25,7 +26,7 @@ var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
-	return module.New(descriptor(), map[string]protocol.Handler{
+	methods := map[string]protocol.Handler{
 		"connection.check":      module.Answer(check),
 		"catalogue.machines":    module.Answer(machines),
 		"catalogue.prices":      module.Answer(otherPrices),
@@ -56,7 +57,10 @@ func Module() module.Module {
 		"volumes.delete":        deleteVolume,
 		"resources.find":        module.Answer(findResources),
 		"resources.delete":      deleteResources,
-	})
+		"dns.zones":             module.Answer(listZones),
+	}
+	maps.Copy(methods, module.DNSMethods(openDomain, defaultTTL))
+	return module.New(descriptor(), methods)
 }
 
 func descriptor() contract.Descriptor {
@@ -65,7 +69,8 @@ func descriptor() contract.Descriptor {
 		Description: "Worldwide cloud of Microsoft.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://azure.microsoft.com/", Documentation: "https://learn.microsoft.com/azure/virtual-machines/",
-			Credentials: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", Pricing: "https://azure.microsoft.com/pricing/calculator/", Support: "https://azure.microsoft.com/support/"},
+			Credentials: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", Pricing: "https://azure.microsoft.com/pricing/calculator/", Support: "https://azure.microsoft.com/support/",
+			DNSDelegation: "https://learn.microsoft.com/azure/dns/dns-delegate-domain-azure-dns"},
 		Connection: contract.ConnectionForm{Kind: "service_account", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "tenant", Label: "Directory ID", ProviderLabel: "Directory (tenant) ID", Hint: "Azure portal → App registrations → New registration. It is on the page of the new application.",
 				Required: true, Format: contract.FormatText},
@@ -90,6 +95,7 @@ func descriptor() contract.Descriptor {
 		Volumes:  &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:  &contract.BillingRules{Currency: currency, Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
 	}
+	d.DNS = dnsRules(d.Connection.Fields)
 	for i := range places {
 		p := &places[i]
 		d.Locations = append(d.Locations, contract.KnownLocation{ID: p.id, Name: p.name, Country: p.country, CountryCode: p.code, Latitude: &p.lat, Longitude: &p.lon})

@@ -1,5 +1,5 @@
-// Package fakegoogle simulates the parts of Compute Engine and Cloud Billing
-// the module uses. Like the real one it accepts almost every change at once
+// Package fakegoogle simulates the parts of Compute Engine, Cloud DNS and Cloud
+// Billing the module uses. Like the real one it accepts almost every change at once
 // and finishes it later, sometimes with an error, keeps each name to one thing
 // only, and refuses to delete what something else still uses.
 package fakegoogle
@@ -46,6 +46,8 @@ type Faults struct {
 	Off []string
 	// Unreached is a zone that does not answer.
 	Unreached string
+	// Denied is the permission the key does not have on domains.
+	Denied string
 }
 
 type thing struct {
@@ -65,6 +67,7 @@ type job struct {
 type Cloud struct {
 	mu     sync.Mutex
 	things []*thing
+	sets   []recordSet
 	jobs   []job
 	faults Faults
 	writes int
@@ -85,7 +88,7 @@ var shared = sync.OnceValue(func() *rsa.PrivateKey {
 })
 
 func New() *Cloud {
-	c := &Cloud{key: shared(), next: 1000, mux: http.NewServeMux()}
+	c := &Cloud{key: shared(), next: 1000, sets: firstRecords(), mux: http.NewServeMux()}
 	c.add("networks", "default", "global", M{"autoCreateSubnetworks": true})
 	n := c.add("networks", standing, "global", M{"description": standing + " [flui flui-place=europe-west4]"})
 	c.add("subnetworks", standing, "regions/europe-west4", M{"description": standing + " [flui flui-place=europe-west4-a]", "network": n.link(), "ipCidrRange": "10.9.0.0/16"})
@@ -94,6 +97,7 @@ func New() *Cloud {
 	}
 	c.reading()
 	c.changing()
+	c.domains()
 	return c
 }
 
