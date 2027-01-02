@@ -43,6 +43,8 @@ type Faults struct {
 	Denied []string
 	// Untagged keys may make things but not tag them.
 	Untagged bool
+	// Hurried is how many of the next calls to Route 53 come too soon.
+	Hurried int
 }
 
 type tags map[string]string
@@ -67,13 +69,14 @@ type Cloud struct {
 	next   int
 	tokens map[string]*thing
 	asked  map[string]string
+	sets   []*recordSet
 	// Calls are the changes asked for, in order, and Forms what they carried.
 	Calls []string
 	Forms []url.Values
 }
 
 func New() *Cloud {
-	c := &Cloud{tokens: map[string]*thing{}, asked: map[string]string{}}
+	c := &Cloud{tokens: map[string]*thing{}, asked: map[string]string{}, sets: firstRecords()}
 	for _, r := range Regions {
 		v := c.network(r, "172.31.0.0/16", nil)
 		v.f["is-default"] = "true"
@@ -234,6 +237,10 @@ func (c *Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.json(w, r, body)
 		return
 	}
+	if service == "route53" {
+		c.route53(w, r, body)
+		return
+	}
 	form, _ := url.ParseQuery(string(body))
 	action := form.Get("Action")
 	c.mu.Lock()
@@ -291,7 +298,7 @@ func signed(r *http.Request, body []byte) (service, region string, good bool) {
 	if err != nil {
 		return scope[3], scope[2], false
 	}
-	again := &http.Request{Method: r.Method, URL: &url.URL{Scheme: "http", Host: r.Host, Path: r.URL.Path}, Host: r.Host, Header: http.Header{}}
+	again := &http.Request{Method: r.Method, URL: &url.URL{Scheme: "http", Host: r.Host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}, Host: r.Host, Header: http.Header{}}
 	_, names, _ := strings.Cut(given, "SignedHeaders=")
 	for _, name := range strings.Split(strings.SplitN(names, ",", 2)[0], ";") {
 		if name == "content-length" {

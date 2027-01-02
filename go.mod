@@ -8,13 +8,14 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13 v13.0.0
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armresources/v3 v3.0.1
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2 v2.0.0
-	github.com/aws/aws-sdk-go-v2 v1.51.3
+	github.com/aws/aws-sdk-go-v2 v1.51.5
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
 	github.com/aws/aws-sdk-go-v2/service/ec2 v1.358.1
 	github.com/aws/aws-sdk-go-v2/service/freetier v1.27.4
 	github.com/aws/aws-sdk-go-v2/service/pricing v1.53.4
+	github.com/aws/aws-sdk-go-v2/service/route53 v1.76.5
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
-	github.com/aws/smithy-go v1.33.0
+	github.com/aws/smithy-go v1.33.1
 	github.com/gophercloud/gophercloud/v2 v2.16.0
 	github.com/hetznercloud/hcloud-go/v2 v2.54.0
 	github.com/oracle/oci-go-sdk/v65 v65.134.1
@@ -29,8 +30,8 @@ require (
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.1 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21 // indirect

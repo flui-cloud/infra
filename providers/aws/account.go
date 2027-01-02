@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	version = "0.2.0"
+	version = "0.3.0"
 	// home answers for the whole account: which regions it has.
 	home     = "us-east-1"
 	patient  = 10 * time.Minute

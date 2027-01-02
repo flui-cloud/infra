@@ -3,6 +3,7 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/url"
@@ -125,7 +126,7 @@ func refusal(ctx context.Context, err error) error {
 		}
 		return protocol.Errorf(protocol.Unavailable, "The answer of AWS could not be read.")
 	}
-	return refused(status, said.ErrorCode(), said.ErrorMessage(), permission(err))
+	return refused(status, said.ErrorCode(), cmp.Or(batched(err), said.ErrorMessage()), permission(err))
 }
 
 func refused(status int, code, message, permission string) error {
@@ -152,9 +153,9 @@ func refused(status int, code, message, permission string) error {
 		e = protocol.Errorf(protocol.Capacity, "AWS has no room for this machine here right now.")
 	case has(code, "Throttl", "RequestLimitExceeded", "TooManyRequests"):
 		e = protocol.Errorf(protocol.RateLimited, "AWS asked to slow down.")
-	case has(code, ".NotFound", "NoSuchEntity", "NotFoundException") || malformedID.MatchString(code):
+	case has(code, ".NotFound", "NoSuchEntity", "NoSuchHostedZone", "NotFoundException") || malformedID.MatchString(code):
 		e = protocol.Errorf(protocol.NotFound, "There is nothing with that id at AWS.")
-	case has(code, "DependencyViolation", "IncorrectState", "IncorrectInstanceState", "InUse", "ResourceInUse"):
+	case has(code, "DependencyViolation", "IncorrectState", "IncorrectInstanceState", "InUse", "ResourceInUse", "PriorRequestNotComplete"):
 		e = protocol.Errorf(protocol.Conflict, "AWS cannot do that while something else is going on.")
 		e.Retryable = true
 	case has(code, "Duplicate", "AlreadyExists", "IdempotentParameterMismatch"):

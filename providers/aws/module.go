@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"maps"
 	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/service/freetier"
@@ -25,7 +26,7 @@ var guide []byte
 
 // Module is the whole provider.
 func Module() module.Module {
-	return module.New(descriptor(), map[string]protocol.Handler{
+	methods := map[string]protocol.Handler{
 		"connection.check":        module.Answer(check),
 		"catalogue.machines":      module.Answer(machines),
 		"catalogue.prices":        module.Answer(otherPrices),
@@ -57,11 +58,14 @@ func Module() module.Module {
 		"volumes.expand":          expandVolume,
 		"volumes.detach":          detachVolume,
 		"volumes.delete":          deleteVolume,
+		"dns.zones":               module.Answer(listZones),
 		"objectStorage.locations": module.Answer(storageLocations),
 		"console.output":          module.Answer(console),
 		"resources.find":          module.Answer(findResources),
 		"resources.delete":        deleteResources,
-	})
+	}
+	maps.Copy(methods, module.DNSMethods(openDomain, defaultTTL))
+	return module.New(descriptor(), methods)
 }
 
 func descriptor() contract.Descriptor {
@@ -70,7 +74,8 @@ func descriptor() contract.Descriptor {
 		Description: "Worldwide cloud, billed by the second.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://aws.amazon.com/", Documentation: "https://docs.aws.amazon.com/ec2/",
-			Credentials: "https://console.aws.amazon.com/iam/home#/users", Pricing: "https://aws.amazon.com/ec2/pricing/on-demand/", Support: "https://aws.amazon.com/support/"},
+			Credentials: "https://console.aws.amazon.com/iam/home#/users", Pricing: "https://aws.amazon.com/ec2/pricing/on-demand/", Support: "https://aws.amazon.com/support/",
+			DNSDelegation: "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/MigratingDNS.html"},
 		Connection: contract.ConnectionForm{Kind: "access_key", Guide: module.Guide(guide), Fields: []contract.ConnectionField{
 			{Key: "accessKeyId", Label: "Access key ID", ProviderLabel: "AWS_ACCESS_KEY_ID", Hint: "AWS console → IAM → Users → Security credentials",
 				Required: true, Format: contract.FormatText, SavedAs: "accessKey"},
@@ -89,6 +94,7 @@ func descriptor() contract.Descriptor {
 		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
+		DNS:           dns(),
 		ObjectStorage: storage(),
 	}
 	for i := range places {
