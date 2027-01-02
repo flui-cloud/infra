@@ -92,6 +92,7 @@ func descriptor() contract.Descriptor {
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "EUR", Cycle: "hourly", StoppedServersBilled: true, MinimumHourly: "0.0104"},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "full", ForcePathStyle: true},
+		Beta:          []string{"dns", "models"},
 		DNS:           dnsRules(),
 		Models: &contract.ModelsRule{Name: "OVHcloud AI Endpoints", Endpoint: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", AnswersFrom: "Europe",
 			Pricing: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",

@@ -94,6 +94,7 @@ func descriptor() contract.Descriptor {
 		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", OutboundRules: true, CoversPrivateTraffic: true},
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "USD", Cycle: "hourly", AddressBilled: true, SystemDiskBilled: true},
+		Beta:          []string{"dns"},
 		DNS:           dns(),
 		ObjectStorage: storage(),
 	}

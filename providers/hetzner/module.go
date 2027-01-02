@@ -92,6 +92,7 @@ func descriptor() contract.Descriptor {
 		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "account", Attach: "at_create", OutboundRules: true},
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 10, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "EUR", Cycle: "hourly", StoppedServersBilled: true, MonthlyCap: true, AddressBilled: true, MinimumHourly: "0.0056"},
+		Beta:          []string{"models"},
 		DNS:           &contract.DNSRules{Labels: true, Challenge: &contract.DNSChallenge{Solver: "hetzner", Group: "acme.hetzner.com", Credential: "token"}},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "key_required", ForcePathStyle: true, Connection: &storage},
 		Models: &contract.ModelsRule{Name: "Hetzner Inference", Endpoint: "https://inference.hetzner.com/v1", AnswersFrom: "Germany and Finland",

@@ -69,6 +69,7 @@ func Module() module.Module {
 func descriptor() contract.Descriptor {
 	d := contract.Descriptor{
 		ID: "google", Name: "Google Cloud", Version: version,
+		Beta:          []string{"dns"},
 		Description: "Worldwide cloud, billed by the second.",
 		Logo:        contract.Logo{Type: "image/svg+xml", Data: base64.StdEncoding.EncodeToString(logo)},
 		Links: contract.Links{Website: "https://cloud.google.com/", Documentation: "https://cloud.google.com/compute/docs",

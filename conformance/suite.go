@@ -172,6 +172,11 @@ func (s Subject) descriptor(t *testing.T) {
 		s.guides(t, r.Connection)
 		placeless(t, r.Connection)
 	}
+	for _, section := range d.Beta {
+		if !(section == "dns" && d.DNS != nil || section == "models" && d.Models != nil) {
+			t.Errorf("beta names %q, which the descriptor does not offer", section)
+		}
+	}
 	needs := map[string]bool{"servers.create": d.Servers != nil, "networks.create": d.Networks != nil, "volumes.list": d.Volumes != nil,
 		"dns.set": d.DNS != nil, "objectStorage.issueKey": d.ObjectStorage != nil && d.ObjectStorage.Provisioning == "full", "firewalls.create": d.Firewall.Backend == "managed"}
 	for method, described := range needs {

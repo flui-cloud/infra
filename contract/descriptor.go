@@ -26,6 +26,8 @@ type Descriptor struct {
 	DNS              *DNSRules          `json:"dns,omitempty"`
 	ObjectStorage    *ObjectStorageRule `json:"objectStorage,omitempty"`
 	Models           *ModelsRule        `json:"models,omitempty"`
+	// Beta names the sections above that are offered as beta: "dns", "models".
+	Beta []string `json:"beta,omitempty"`
 }
 
 type Logo struct {
