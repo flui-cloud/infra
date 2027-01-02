@@ -1,0 +1,55 @@
+{
+  "needs": "You need a project in Hetzner Console. You pay for what the models read and write, with no base fee.",
+  "steps": [
+    {
+      "title": "Create a token for the models",
+      "why": "It opens only the models, never your servers, and Hetzner stops it at the monthly limit you choose.",
+      "do": [
+        {
+          "text": "Open your project, then **Inference** in the menu on the left.",
+          "link": {
+            "label": "Open your projects",
+            "url": "https://console.hetzner.com/projects"
+          }
+        },
+        {
+          "text": "Press **Create Inference Token** and type **flui** as the name. Set how much it may spend in a month: Hetzner proposes 10 € before tax."
+        },
+        {
+          "text": "Press **Create & Buy now**, then **Click to show**, and copy the token. Hetzner shows it once."
+        }
+      ],
+      "shows": {
+        "where": "Inference › Create Inference Token",
+        "rows": [
+          {
+            "name": "Inference Token",
+            "value": "hit_…",
+            "mark": "copy"
+          },
+          {
+            "name": "API token",
+            "value": "Opens your servers",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "apiKey"
+      ]
+    }
+  ],
+  "checks": {
+    "apiKey": {
+      "pattern": "^hit_\\S+$",
+      "example": "hit_a1b2c3d4",
+      "mistakes": [
+        {
+          "pattern": "^[A-Za-z0-9]{64}$",
+          "says": "This looks like an API token, which opens your servers. Create an Inference Token."
+        }
+      ]
+    }
+  },
+  "remove": "Open the token under Inference and delete it from its Delete tab. It stops at once."
+}

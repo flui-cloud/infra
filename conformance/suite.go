@@ -162,6 +162,10 @@ func (s Subject) descriptor(t *testing.T) {
 			s.guides(t, *r.Connection)
 		}
 	}
+	if r := d.Models; r != nil {
+		answers(t, *r)
+		s.guides(t, r.Connection)
+	}
 	needs := map[string]bool{"servers.create": d.Servers != nil, "networks.create": d.Networks != nil, "volumes.list": d.Volumes != nil,
 		"dns.set": d.DNS != nil, "objectStorage.issueKey": d.ObjectStorage != nil && d.ObjectStorage.Provisioning == "full", "firewalls.create": d.Firewall.Backend == "managed"}
 	for method, described := range needs {

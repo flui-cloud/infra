@@ -150,3 +150,22 @@ func stored(t *testing.T, r contract.ObjectStorageRule) {
 		}
 	}
 }
+
+// answers checks that a person can connect the models, knowing where their
+// questions go and what they cost.
+func answers(t *testing.T, r contract.ModelsRule) {
+	if r.Name == "" || r.AnswersFrom == "" {
+		t.Errorf("incomplete models: %+v", r)
+	}
+	for _, address := range []string{r.Endpoint, r.Pricing} {
+		if !strings.HasPrefix(address, "https://") {
+			t.Errorf("%q is not an address", address)
+		}
+	}
+	if f := r.Connection.Fields; len(f) != 1 || f[0].Key != "apiKey" || !f[0].Secret || !f[0].Required {
+		t.Error("the key of the models is asked as one secret, apiKey")
+	}
+	if r.Connection.Guide == nil {
+		t.Error("nothing says how to make the key of the models")
+	}
+}

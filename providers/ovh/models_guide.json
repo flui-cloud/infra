@@ -1,0 +1,42 @@
+{
+  "needs": "You need a Public Cloud project with a payment method. You pay for what the models read and write.",
+  "steps": [
+    {
+      "title": "Create a key for the models",
+      "why": "It opens only the models, never your servers.",
+      "do": [
+        {
+          "text": "Open your Public Cloud project, then **AI** and **AI Endpoints**.",
+          "link": {
+            "label": "Open OVHcloud",
+            "url": "https://www.ovh.com/manager/#/public-cloud/"
+          }
+        },
+        {
+          "text": "Open **API keys** and press **Create an API key**. Type **flui** as the name. With an expiration, the models stop answering on that day."
+        },
+        {
+          "text": "Press **Create** and copy the key. OVHcloud shows it once."
+        }
+      ],
+      "shows": {
+        "where": "AI Endpoints › API keys › Create an API key",
+        "rows": [
+          {
+            "name": "Name",
+            "value": "flui"
+          },
+          {
+            "name": "API key",
+            "value": "Shown once",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "apiKey"
+      ]
+    }
+  ],
+  "remove": "Delete the key under AI Endpoints, API keys. Only who created it can see it there."
+}

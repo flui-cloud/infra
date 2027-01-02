@@ -16,6 +16,9 @@ import (
 //go:embed logo.svg
 var logo []byte
 
+//go:embed models_guide.json
+var modelsGuide []byte
+
 //go:embed guide.json
 var guide []byte
 
@@ -84,6 +87,12 @@ func descriptor() contract.Descriptor {
 		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: 1, StepGb: 1},
 		Billing:       &contract.BillingRules{Currency: "EUR", Cycle: "hourly", StoppedServersBilled: true, MinimumHourly: "0.0104"},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "full", ForcePathStyle: true},
+		Models: &contract.ModelsRule{Name: "OVHcloud AI Endpoints", Endpoint: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", AnswersFrom: "Europe",
+			Pricing: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
+			Connection: contract.ConnectionForm{Kind: "api_key", Guide: module.Guide(modelsGuide), Fields: []contract.ConnectionField{
+				{Key: "apiKey", Label: "API key", ProviderLabel: "API key", Hint: "Public Cloud → AI Endpoints → API keys",
+					Secret: true, Required: true, Format: contract.FormatText},
+			}}},
 	}
 	for _, id := range listed {
 		l := location(id)

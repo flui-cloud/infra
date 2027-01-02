@@ -25,6 +25,7 @@ type Descriptor struct {
 	HighAvailability []HALayout         `json:"highAvailability,omitempty"`
 	DNS              *DNSRules          `json:"dns,omitempty"`
 	ObjectStorage    *ObjectStorageRule `json:"objectStorage,omitempty"`
+	Models           *ModelsRule        `json:"models,omitempty"`
 }
 
 type Logo struct {

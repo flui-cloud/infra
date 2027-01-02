@@ -18,10 +18,13 @@ import (
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 //go:embed logo.svg
 var logo []byte
+
+//go:embed models_guide.json
+var modelsGuide []byte
 
 //go:embed guide.json
 var guide []byte
@@ -91,6 +94,12 @@ func descriptor() contract.Descriptor {
 		Billing:       &contract.BillingRules{Currency: "EUR", Cycle: "hourly", StoppedServersBilled: true, MonthlyCap: true, AddressBilled: true, MinimumHourly: "0.0056"},
 		DNS:           &contract.DNSRules{Labels: true, Challenge: &contract.DNSChallenge{Solver: "hetzner", Group: "acme.hetzner.com", Credential: "token"}},
 		ObjectStorage: &contract.ObjectStorageRule{Provisioning: "key_required", ForcePathStyle: true, Connection: &storage},
+		Models: &contract.ModelsRule{Name: "Hetzner Inference", Endpoint: "https://inference.hetzner.com/v1", AnswersFrom: "Germany and Finland",
+			Pricing: "https://www.hetzner.com/ai/inference-api",
+			Connection: contract.ConnectionForm{Kind: "api_key", Guide: module.Guide(modelsGuide), Fields: []contract.ConnectionField{
+				{Key: "apiKey", Label: "Inference Token", ProviderLabel: "Inference Token", Hint: "Hetzner Console → Inference → Create Inference Token",
+					Secret: true, Required: true, Format: contract.FormatText},
+			}}},
 		// Falkenstein and Nuremberg are 3 ms apart and Helsinki 35 ms from
 		// both, so Helsinki votes and never holds the copy a write waits for.
 		HighAvailability: []contract.HALayout{{Region: europe, Zones: []string{"fsn1", "nbg1", "hel1"},
