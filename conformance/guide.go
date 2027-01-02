@@ -127,6 +127,9 @@ func stored(t *testing.T, r contract.ObjectStorageRule) {
 			t.Error("the key of the storage is asked as accessKey and secretKey")
 		}
 	}
+	if r.SettlesIn < 0 || r.SettlesIn > 600 {
+		t.Errorf("a person would wait %d seconds for the key to work", r.SettlesIn)
+	}
 	if len(r.Locations) == 0 {
 		return
 	}

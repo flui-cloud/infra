@@ -13,7 +13,7 @@ import (
 	"github.com/flui-cloud/infra/rest"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 //go:embed logo.svg
 var logo []byte
@@ -81,9 +81,10 @@ func descriptor() contract.Descriptor {
 		},
 		Networks: &contract.NetworkRules{Scope: "regional", Zones: []contract.NetworkZone{}, Required: true, Subnets: true,
 			Range: contract.PrefixRange{Min: widest, Max: narrowest}, SubnetRange: contract.PrefixRange{Min: widest, Max: narrowest}, Attach: "at_create"},
-		Firewall: contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", CoversPrivateTraffic: true},
-		Volumes:  &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: smallest, StepGb: 1},
-		Billing:  &contract.BillingRules{Currency: currency, Cycle: "hourly", SystemDiskBilled: true},
+		Firewall:      contract.FirewallRules{Backend: "managed", AllowlistSSH: true, BelongsTo: "network", Attach: "server", CoversPrivateTraffic: true},
+		Volumes:       &contract.VolumeRules{Independent: true, ZoneBound: true, OnlineExpand: true, MinGb: smallest, StepGb: 1},
+		Billing:       &contract.BillingRules{Currency: currency, Cycle: "hourly", SystemDiskBilled: true},
+		ObjectStorage: storage(),
 	}
 	for i := range places {
 		p := &places[i]

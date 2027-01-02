@@ -1,0 +1,191 @@
+{
+  "needs": "You need a user in the group Administrators, and a region your account is subscribed to, such as its home region. The key will open only the backups of Flui, never your servers.",
+  "steps": [
+    {
+      "title": "Create a user for the backups",
+      "why": "Its key opens only the storage of the backups, so it is safe to keep where the backups are made.",
+      "do": [
+        {
+          "text": "Choose your domain, usually **Default**. Under **User management**, create a user with **flui-backups** as last name and username, and any email address of yours.",
+          "link": {
+            "label": "Open your domains",
+            "url": "https://cloud.oracle.com/identity/domains"
+          }
+        },
+        {
+          "text": "In the same place create a group called **flui-backups** and add the user to it."
+        }
+      ],
+      "shows": {
+        "where": "Default domain › User management",
+        "rows": [
+          {
+            "name": "Users",
+            "value": "flui-backups",
+            "mark": "copy"
+          },
+          {
+            "name": "Groups",
+            "value": "flui-backups",
+            "mark": "copy"
+          },
+          {
+            "name": "Administrators",
+            "value": "Opens the whole account",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Say what it may open",
+      "why": "These two lines keep the key to the buckets Flui makes for backups.",
+      "do": [
+        {
+          "text": "Press **Create Policy**, type **flui-backups** as name and description, and choose the root compartment.",
+          "link": {
+            "label": "Open policies",
+            "url": "https://cloud.oracle.com/identity/domains/policies"
+          }
+        },
+        {
+          "text": "Turn on **Show manual editor** and paste:",
+          "paste": "Allow group flui-backups to manage buckets in tenancy where any {request.permission='BUCKET_CREATE', target.bucket.name=/flui-backups-*/}\nAllow group flui-backups to manage objects in tenancy where target.bucket.name=/flui-backups-*/"
+        }
+      ],
+      "shows": {
+        "where": "Create Policy › Policy Builder",
+        "rows": [
+          {
+            "name": "Show manual editor",
+            "mark": "copy"
+          },
+          {
+            "name": "Common policy templates",
+            "mark": "not"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Create its key",
+      "why": "Oracle shows the secret once, so copy it before closing the window.",
+      "do": [
+        {
+          "text": "Open the user **flui-backups**, then **Customer secret keys** and **Generate secret key**. Name it **flui-backups**.",
+          "link": {
+            "label": "Open your domains",
+            "url": "https://cloud.oracle.com/identity/domains"
+          }
+        },
+        {
+          "text": "Press **Copy** to take the secret key, close the window, and copy the **Access key** from the row of the key."
+        }
+      ],
+      "shows": {
+        "where": "flui-backups › Customer secret keys",
+        "rows": [
+          {
+            "name": "Access key",
+            "value": "40 letters and digits",
+            "mark": "copy"
+          },
+          {
+            "name": "Secret key",
+            "value": "Ends with =",
+            "mark": "copy"
+          }
+        ]
+      },
+      "fields": [
+        "accessKey",
+        "secretKey"
+      ]
+    },
+    {
+      "title": "Copy the namespace",
+      "why": "It is the name of your account inside the address of the storage.",
+      "do": [
+        {
+          "text": "Open your profile at the top right, then **Tenancy**. Copy the **Object storage namespace**.",
+          "link": {
+            "label": "Open your tenancy",
+            "url": "https://cloud.oracle.com/tenancy"
+          }
+        }
+      ],
+      "shows": {
+        "where": "Tenancy details",
+        "rows": [
+          {
+            "name": "Object storage namespace",
+            "value": "axexample12",
+            "mark": "copy"
+          },
+          {
+            "name": "Name",
+            "mark": "not"
+          }
+        ]
+      },
+      "fields": [
+        "namespace"
+      ]
+    }
+  ],
+  "checks": {
+    "accessKey": {
+      "pattern": "^[0-9a-f]{40}$",
+      "example": "0123456789abcdef0123456789abcdef01234567",
+      "mistakes": [
+        {
+          "pattern": "^ocid1\\.",
+          "says": "This is an identifier of Oracle. The access key is the one in the column Access key."
+        },
+        {
+          "pattern": "=$",
+          "says": "This is the secret key. The access key is in the row of the key."
+        }
+      ]
+    },
+    "secretKey": {
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "example": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfG=",
+      "mistakes": [
+        {
+          "pattern": "^[0-9a-f]{40}$",
+          "says": "This is the access key. The secret is the one shown once, when the key was made."
+        },
+        {
+          "pattern": "BEGIN",
+          "says": "This is an API key, used for servers. Backups need a customer secret key."
+        }
+      ]
+    },
+    "namespace": {
+      "pattern": "^[a-z0-9_-]{1,100}$",
+      "example": "axexample12",
+      "mistakes": [
+        {
+          "pattern": "^ocid1\\.",
+          "says": "This is the identifier of the account. The namespace is a short name, a few lines below."
+        }
+      ]
+    }
+  },
+  "command": {
+    "open": {
+      "label": "Open Oracle Cloud",
+      "url": "https://cloud.oracle.com/"
+    },
+    "does": "It creates a user that can only use the storage of the backups, and its key. Run it in Cloud Shell: press the icon of the terminal at the top of the page.",
+    "run": "made() { oci iam \"$@\" --name flui-backups --query 'data[0].id' --raw-output 2>/dev/null; }\nabout='--name flui-backups --description Backups'\nuser=$(made user list); group=$(made group list)\n[ -n \"$user\" ] || user=$(oci iam user create $about --email flui-backups@example.com --query data.id --raw-output)\n[ -n \"$group\" ] || group=$(oci iam group create $about --query data.id --raw-output)\noci iam group add-user --group-id \"$group\" --user-id \"$user\" > /dev/null 2>&1\naccount=$(oci iam group get --group-id \"$group\" --query 'data.\"compartment-id\"' --raw-output)\n[ -n \"$(made policy list --compartment-id \"$account\")\" ] || oci iam policy create $about --compartment-id \"$account\" --statements \"[\\\"Allow group flui-backups to manage buckets in tenancy where any {request.permission='BUCKET_CREATE', target.bucket.name=/flui-backups-*/}\\\", \\\"Allow group flui-backups to manage objects in tenancy where target.bucket.name=/flui-backups-*/\\\"]\" > /dev/null\necho \"namespace: $(oci os ns get --query data --raw-output)\"\noci iam customer-secret-key create --user-id \"$user\" --display-name flui-backups --query 'data.{id:id,key:key}'",
+    "finds": {
+      "accessKey": "\"id\":\\s*\"([^\"]+)\"",
+      "secretKey": "\"key\":\\s*\"([^\"]+)\"",
+      "namespace": "namespace:\\s*(\\S+)"
+    },
+    "prints": "namespace: axexample12\n{\n  \"id\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"key\": \"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfG=\"\n}"
+  },
+  "remove": "Delete in Flui the backup destinations kept there, then the user, the group and the policy called flui-backups."
+}

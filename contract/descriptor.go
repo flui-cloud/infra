@@ -216,6 +216,8 @@ type ObjectStorageRule struct {
 	Locations       []StorageLocation `json:"locations,omitempty"`
 	DefaultLocation string            `json:"defaultLocation,omitempty"`
 	Price           *StoragePrice     `json:"price,omitempty"`
+	// SettlesIn is how many seconds a key just made can still be refused for.
+	SettlesIn int `json:"settlesIn,omitempty"`
 }
 
 // BackupBuckets is how the name of every bucket Flui makes for backups starts.

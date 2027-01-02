@@ -54,7 +54,7 @@ func storageLocation(id, name string) contract.StorageLocation {
 }
 
 func storage() *contract.ObjectStorageRule {
-	r := &contract.ObjectStorageRule{Name: "Amazon S3", Provisioning: "key_required", DefaultLocation: "eu-central-1",
+	r := &contract.ObjectStorageRule{Name: "Amazon S3", Provisioning: "key_required", DefaultLocation: "eu-central-1", SettlesIn: 20,
 		Price: &contract.StoragePrice{Currency: "USD", Source: "Amazon S3 price list, S3 Standard, first 50 TB", ReadOn: "2027-01-01"},
 		Connection: &contract.ConnectionForm{Kind: "access_key", Guide: module.Guide(storageGuide), Fields: []contract.ConnectionField{
 			{Key: "accessKey", Label: "Access key ID", ProviderLabel: "AWS_ACCESS_KEY_ID", Hint: "AWS console → IAM → Users → flui-backups → Security credentials",
