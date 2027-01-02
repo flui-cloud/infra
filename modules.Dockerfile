@@ -1,5 +1,5 @@
 # Only files: the image of Flui copies /modules from here.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
