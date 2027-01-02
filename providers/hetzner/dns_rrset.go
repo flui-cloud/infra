@@ -5,15 +5,13 @@ import (
 	"errors"
 	"maps"
 	"net/url"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 
 	"github.com/flui-cloud/infra/contract"
+	"github.com/flui-cloud/infra/module"
 	"github.com/flui-cloud/infra/protocol"
 )
 
@@ -33,25 +31,12 @@ type rrset struct {
 	kind hcloud.ZoneRRSetType
 }
 
-var (
-	// The library puts name and type into the path as they are.
-	pathName = regexp.MustCompile(`^[^/?#%:\s]+$`)
-	pathType = regexp.MustCompile(`^[A-Z]+$`)
-)
-
 func target(c *protocol.Connection, zone, name, kind string) (rrset, error) {
 	h, err := open(c)
-	switch {
-	case err != nil:
-		return rrset{}, err
-	case zone == "":
-		return rrset{}, protocol.Invalid("zone", "Say which domain to write to.")
-	case !pathName.MatchString(name) || name == "." || name == "..":
-		return rrset{}, protocol.Invalid("name", "This is not the name of a record. The domain itself is written @.")
-	case !pathType.MatchString(kind):
-		return rrset{}, protocol.Invalid("type", "This is not a type of record.")
+	if err == nil {
+		err = module.DNSTarget(zone, name, kind)
 	}
-	return rrset{h, zone, name, hcloud.ZoneRRSetType(kind)}, nil
+	return rrset{h, zone, name, hcloud.ZoneRRSetType(kind)}, err
 }
 
 func (t rrset) domain() *hcloud.Zone { return &hcloud.Zone{Name: url.PathEscape(t.zone)} }
@@ -192,37 +177,7 @@ func seconds(set *hcloud.ZoneRRSet) int {
 	return *set.TTL
 }
 
-// held finds a value as the set stores it. A TXT value may be given bare.
+// held finds a value as the set stores it.
 func held(set *hcloud.ZoneRRSet, value string) (string, bool) {
-	for _, want := range []string{value, quoted(string(set.Type), value)} {
-		if slices.ContainsFunc(set.Records, func(r hcloud.ZoneRRSetRecord) bool { return r.Value == want }) {
-			return want, true
-		}
-	}
-	return "", false
-}
-
-var strung = regexp.MustCompile(`^"(\\.|[^"\\])*"(\s+"(\\.|[^"\\])*")*$`)
-
-// quoted writes a TXT value as Hetzner takes it: strings in double quotes, each
-// of at most 255 bytes. Other types are left as they are.
-func quoted(kind, value string) string {
-	if kind != string(hcloud.ZoneRRSetTypeTXT) {
-		return value
-	}
-	rest := strings.TrimSpace(value)
-	if strung.MatchString(rest) {
-		return rest
-	}
-	chunks := []string{}
-	for {
-		n := min(len(rest), 255)
-		for n < len(rest) && n > 0 && !utf8.RuneStart(rest[n]) {
-			n--
-		}
-		chunks = append(chunks, `"`+strings.ReplaceAll(rest[:n], `"`, `\"`)+`"`)
-		if rest = rest[n:]; rest == "" {
-			return strings.Join(chunks, " ")
-		}
-	}
+	return module.DNSHeld(stored(set), string(set.Type), value)
 }

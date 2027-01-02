@@ -191,9 +191,20 @@ type HALayout struct {
 	Measured  bool     `json:"measured"`
 }
 
+// DNSRules say how Flui writes the records of a domain. With a connection the
+// person can connect a key made only for that. Its fields are some of those of
+// the account, so that the module opens both in the same way, unless KeyRequired
+// says that the account opens no domains: then the key has fields of its own.
 type DNSRules struct {
-	Labels    bool          `json:"labels"`
-	Challenge *DNSChallenge `json:"challenge,omitempty"`
+	// Name is how the provider calls it, where it is not its own name.
+	Name       string          `json:"name,omitempty"`
+	Labels     bool            `json:"labels"`
+	Challenge  *DNSChallenge   `json:"challenge,omitempty"`
+	Connection *ConnectionForm `json:"connection,omitempty"`
+	// KeyRequired says that nothing works before that key is connected.
+	KeyRequired bool `json:"keyRequired,omitempty"`
+	// SettlesIn is how many seconds a key just made can take to be accepted.
+	SettlesIn int `json:"settlesIn,omitempty"`
 }
 
 // DNSChallenge names a certificate solver Flui already knows how to install.

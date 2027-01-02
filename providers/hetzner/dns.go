@@ -53,7 +53,7 @@ func listRecords(ctx context.Context, c *protocol.Connection, p contract.DNSReco
 
 func record(zone string, set *hcloud.ZoneRRSet, value string) contract.DNSRecord {
 	kind := string(set.Type)
-	return contract.DNSRecord{ID: set.Name + "/" + kind + ":" + value, Zone: zone, Name: set.Name, Type: kind,
+	return contract.DNSRecord{ID: module.DNSRecordID(set.Name, kind, value), Zone: zone, Name: set.Name, Type: kind,
 		Value: value, TTL: seconds(set), Labels: labels(set.Labels)}
 }
 

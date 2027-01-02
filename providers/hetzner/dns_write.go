@@ -16,7 +16,7 @@ import (
 // setRecords overwrites the values in place, so the name never stops answering.
 func setRecords(ctx context.Context, c *protocol.Connection, p contract.SetDNSParams) (contract.DNSRecordsResult, error) {
 	out := contract.DNSRecordsResult{Records: []contract.DNSRecord{}}
-	values, err := wanted(p)
+	values, err := module.DNSValues(p)
 	if err != nil {
 		return out, err
 	}
@@ -50,21 +50,6 @@ func setRecords(ctx context.Context, c *protocol.Connection, p contract.SetDNSPa
 	return out, err
 }
 
-func wanted(p contract.SetDNSParams) ([]string, error) {
-	values := []string{}
-	for _, v := range p.Values {
-		if strings.TrimSpace(v) == "" {
-			return nil, protocol.Invalid("values", "A value cannot be empty.")
-		}
-		values = append(values, quoted(p.Type, v))
-	}
-	slices.Sort(values)
-	if values = slices.Compact(values); len(values) == 0 {
-		return nil, protocol.Invalid("values", "Say at least one value for %s. To remove a name, delete its records.", p.Name)
-	}
-	return values, nil
-}
-
 func createRecord(ctx context.Context, c *protocol.Connection, p contract.DNSRecordParams) (contract.DNSRecord, error) {
 	r := p.Record
 	t, err := writing(c, r)
@@ -78,7 +63,7 @@ func createRecord(ctx context.Context, c *protocol.Connection, p contract.DNSRec
 // rewrites the other values of the name.
 func updateRecord(ctx context.Context, c *protocol.Connection, p contract.DNSRecordParams) (contract.DNSRecord, error) {
 	r, none := p.Record, contract.DNSRecord{}
-	name, kind, old, err := parts(r.ID)
+	name, kind, old, err := module.DNSRecordParts(r.ID)
 	if err != nil {
 		return none, err
 	}
@@ -95,7 +80,7 @@ func updateRecord(ctx context.Context, c *protocol.Connection, p contract.DNSRec
 	}
 	err = t.change(ctx, func(set *hcloud.ZoneRRSet) error {
 		if set == nil {
-			return t.create(ctx, []string{quoted(kind, r.Value)}, r.TTL, r.Labels)
+			return t.create(ctx, []string{module.DNSValue(kind, r.Value)}, r.TTL, r.Labels)
 		}
 		if err := t.label(ctx, set, r.Labels); err != nil {
 			return err
@@ -128,7 +113,7 @@ func (t rrset) move(ctx context.Context, old string, to rrset, r contract.DNSRec
 }
 
 func (t rrset) replace(ctx context.Context, set *hcloud.ZoneRRSet, old string, r contract.DNSRecord) error {
-	value := quoted(string(set.Type), r.Value)
+	value := module.DNSValue(string(set.Type), r.Value)
 	_, there := held(set, r.Value)
 	// A CNAME holds one value, so there is no other one to keep.
 	if set.Type == hcloud.ZoneRRSetTypeCNAME {
@@ -149,7 +134,7 @@ func (t rrset) replace(ctx context.Context, set *hcloud.ZoneRRSet, old string, r
 }
 
 func deleteRecord(ctx context.Context, c *protocol.Connection, p contract.DNSRecordParams) (module.None, error) {
-	name, kind, value, err := parts(p.Record.ID)
+	name, kind, value, err := module.DNSRecordParts(p.Record.ID)
 	if err != nil {
 		return module.None{}, err
 	}
@@ -167,20 +152,10 @@ func writing(c *protocol.Connection, r contract.DNSRecord) (rrset, error) {
 	return target(c, r.Zone, r.Name, r.Type)
 }
 
-// parts reads an id as dns.records builds it: name/TYPE:value.
-func parts(recordID string) (name, kind, value string, err error) {
-	name, rest, _ := strings.Cut(recordID, "/")
-	kind, value, _ = strings.Cut(rest, ":")
-	if name == "" || kind == "" || value == "" {
-		err = protocol.Invalid("id", "This is not the id of a record.")
-	}
-	return name, kind, value, err
-}
-
 func (t rrset) ensure(ctx context.Context, value string, ttl int, labels contract.Labels) (contract.DNSRecord, error) {
 	err := t.change(ctx, func(set *hcloud.ZoneRRSet) error {
 		if set == nil {
-			return t.create(ctx, []string{quoted(string(t.kind), value)}, ttl, labels)
+			return t.create(ctx, []string{module.DNSValue(string(t.kind), value)}, ttl, labels)
 		}
 		if _, there := held(set, value); there {
 			return nil
@@ -190,7 +165,7 @@ func (t rrset) ensure(ctx context.Context, value string, ttl int, labels contrac
 		if err := t.label(ctx, set, labels); err != nil {
 			return err
 		}
-		return t.add(ctx, set, quoted(string(t.kind), value), labels)
+		return t.add(ctx, set, module.DNSValue(string(t.kind), value), labels)
 	})
 	if err != nil {
 		return contract.DNSRecord{}, err

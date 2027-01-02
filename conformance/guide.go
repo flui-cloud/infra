@@ -63,6 +63,21 @@ func (s Subject) guides(t *testing.T, form contract.ConnectionForm) {
 	commanded(t, form)
 }
 
+// placeless holds for the guides Flui shows as they are: it writes its address
+// only where the key of the account or of the domains is made.
+func placeless(t *testing.T, form contract.ConnectionForm) {
+	if form.Guide == nil {
+		return
+	}
+	for _, step := range form.Guide.Steps {
+		for _, do := range step.Do {
+			if strings.Contains(do.Text, "{address}") {
+				t.Errorf("nobody writes the address in %q", do.Text)
+			}
+		}
+	}
+}
+
 func commanded(t *testing.T, form contract.ConnectionForm) {
 	c := form.Guide.Command
 	if c == nil {
@@ -167,5 +182,26 @@ func answers(t *testing.T, r contract.ModelsRule) {
 	}
 	if r.Connection.Guide == nil {
 		t.Error("nothing says how to make the key of the models")
+	}
+}
+
+// named checks that the module opens a key made for domains as it opens the one
+// of the account, or that it can be told from it.
+func named(t *testing.T, account contract.ConnectionForm, r contract.DNSRules) {
+	for _, f := range r.Connection.Fields {
+		if r.KeyRequired {
+			if f.SavedAs != "" || slices.ContainsFunc(account.Fields, func(a contract.ConnectionField) bool { return a.Key == f.Key }) {
+				t.Errorf("%s would be taken for a field of the account", f.Key)
+			}
+			continue
+		}
+		if !slices.ContainsFunc(account.Fields, func(a contract.ConnectionField) bool {
+			return a.Key == f.Key && a.Secret == f.Secret && a.SavedAs == f.SavedAs
+		}) {
+			t.Errorf("%s is not a field of the account", f.Key)
+		}
+	}
+	if r.Connection.Guide == nil || r.SettlesIn < 0 || r.SettlesIn > 600 {
+		t.Error("nothing says how to make the key for domains, or how long it takes to work")
 	}
 }
